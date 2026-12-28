@@ -1,4 +1,11 @@
-"""Primitive waveguide_1d helpers for segmented conical lines."""
+"""Segmented 1D waveguide (plane-wave transfer matrices) and flare geometry.
+
+Area profiles, with x running from node_a (0) to node_b (length):
+
+- conical:     radius is linear in x
+- exponential: log(area) is linear in x
+- tractrix:    tractrix contour stretched to the given end radii and length
+"""
 
 from __future__ import annotations
 
@@ -32,31 +39,75 @@ def propagation_and_impedance(omega, area_m2, loss_np_per_m=0.0, flow_resistivit
     return gamma, zc
 
 
-def segment_midpoint_areas(length_m: float, area_start_m2: float, area_end_m2: float, segments: int) -> np.ndarray:
-    if segments <= 0:
-        raise ValueError("segments must be > 0")
-    r0 = math.sqrt(area_start_m2 / math.pi)
-    rL = math.sqrt(area_end_m2 / math.pi)
-    dx = length_m / segments
-    areas = []
-    for i in range(segments):
-        x_mid = (i + 0.5) * dx
-        r_mid = r0 + (rL - r0) * (x_mid / length_m)
-        areas.append(math.pi * r_mid * r_mid)
-    return np.asarray(areas, dtype=float)
+PROFILES = ("conical", "exponential", "tractrix")
 
 
+def _tractrix_radius(radius_start_m: float, radius_end_m: float, fraction: float) -> float:
+    if radius_end_m < radius_start_m:
+        raise ValueError("tractrix profile requires area_end_m2 >= area_start_m2")
+    if radius_start_m == radius_end_m:
+        return radius_start_m
+
+    # Tractrix: r = a / cosh(u), x = a * (u - tanh(u)) measured back from the mouth.
+    u_start = math.acosh(radius_end_m / radius_start_m)
+    target = (1.0 - fraction) * (u_start - math.tanh(u_start))
+    lo, hi = 0.0, u_start
+    for _ in range(64):
+        mid = 0.5 * (lo + hi)
+        if mid - math.tanh(mid) < target:
+            lo = mid
+        else:
+            hi = mid
+    return radius_end_m / math.cosh(0.5 * (lo + hi))
 
 
-def area_at_position(length_m: float, area_start_m2: float, area_end_m2: float, x_m: float) -> float:
+def area_at_position(
+    length_m: float,
+    area_start_m2: float,
+    area_end_m2: float,
+    x_m: float,
+    profile: str = "conical",
+) -> float:
+    """Cross-section area at x_m; positions outside the line are clamped to its ends."""
+    if profile not in PROFILES:
+        raise ValueError(f"unsupported waveguide_1d profile {profile!r}; expected one of {PROFILES}")
     if length_m <= 0.0:
         raise ValueError("length_m must be > 0")
-    if x_m < 0.0 or x_m > length_m:
-        raise ValueError("x_m must be inside [0, length_m]")
-    r0 = math.sqrt(area_start_m2 / math.pi)
-    rL = math.sqrt(area_end_m2 / math.pi)
-    r_x = r0 + (rL - r0) * (x_m / length_m)
-    return float(math.pi * r_x * r_x)
+    if area_start_m2 <= 0.0 or area_end_m2 <= 0.0:
+        raise ValueError("areas must be > 0")
+
+    fraction = min(max(float(x_m) / length_m, 0.0), 1.0)
+    if fraction == 0.0:
+        return float(area_start_m2)
+    if fraction == 1.0:
+        return float(area_end_m2)
+    if profile == "exponential":
+        return float(area_start_m2 * (area_end_m2 / area_start_m2) ** fraction)
+
+    r_start = math.sqrt(area_start_m2 / math.pi)
+    r_end = math.sqrt(area_end_m2 / math.pi)
+    if profile == "conical":
+        radius = r_start + (r_end - r_start) * fraction
+    else:
+        radius = _tractrix_radius(r_start, r_end, fraction)
+    return float(math.pi * radius * radius)
+
+
+def segment_midpoint_areas(
+    length_m: float,
+    area_start_m2: float,
+    area_end_m2: float,
+    segments: int,
+    profile: str = "conical",
+) -> np.ndarray:
+    if segments <= 0:
+        raise ValueError("segments must be > 0")
+    dx = length_m / segments
+    return np.array(
+        [area_at_position(length_m, area_start_m2, area_end_m2, (i + 0.5) * dx, profile) for i in range(segments)],
+        dtype=float,
+    )
+
 
 def segment_endpoint_positions(length_m: float, segments: int) -> np.ndarray:
     if segments <= 0:
@@ -121,118 +172,3 @@ def segment_sample_state(
         raise ValueError("x_m must be >= 0")
     transfer = uniform_segment_transfer(omega, x_m, area_m2, loss_np_per_m=loss_np_per_m, flow_resistivity=flow_resistivity)
     return transfer @ np.array([pressure_left, flow_left], dtype=complex)
-
-
-# --- v0.7.0 exponential named-flare contract override ---
-import math as _math
-import numpy as _np
-
-
-def _validate_named_flare_profile(profile: str) -> str:
-    if not isinstance(profile, str):
-        raise ValueError("waveguide_1d profile must be a string")
-    if profile not in {"conical", "exponential", "tractrix", "hyperbolic", "parabolic", "lecleach"}:
-        raise ValueError(f"unsupported waveguide_1d named flare profile {profile!r}")
-    return profile
-
-
-def _tractrix_monotone_coordinate(u: float) -> float:
-    return u - _math.tanh(u)
-
-
-def _tractrix_radius_at_fraction(radius_start_m: float, radius_end_m: float, fraction: float) -> float:
-    if radius_start_m <= 0.0 or radius_end_m <= 0.0:
-        raise ValueError("tractrix radii must be > 0")
-    if radius_end_m < radius_start_m:
-        raise ValueError("tractrix profile requires nondecreasing area from node_a to node_b")
-    if _math.isclose(radius_start_m, radius_end_m, rel_tol=0.0, abs_tol=0.0):
-        return float(radius_start_m)
-
-    a = float(radius_end_m)
-    u_start = _math.acosh(a / float(radius_start_m))
-    coordinate_start = _tractrix_monotone_coordinate(u_start)
-    target_coordinate = (1.0 - float(fraction)) * coordinate_start
-    if target_coordinate <= 0.0:
-        return float(radius_end_m)
-    if target_coordinate >= coordinate_start:
-        return float(radius_start_m)
-
-    lo = 0.0
-    hi = u_start
-    for _ in range(64):
-        mid = 0.5 * (lo + hi)
-        if _tractrix_monotone_coordinate(mid) < target_coordinate:
-            lo = mid
-        else:
-            hi = mid
-    u = 0.5 * (lo + hi)
-    return float(a / _math.cosh(u))
-
-
-def area_at_position(
-    length_m: float,
-    area_start_m2: float,
-    area_end_m2: float,
-    x_m: float,
-    profile: str = "conical",
-) -> float:
-    profile = _validate_named_flare_profile(profile)
-    if length_m <= 0.0:
-        raise ValueError("length_m must be > 0")
-    if area_start_m2 <= 0.0 or area_end_m2 <= 0.0:
-        raise ValueError("areas must be > 0")
-
-    x = float(x_m)
-    if x <= 0.0:
-        return float(area_start_m2)
-    if x >= float(length_m):
-        return float(area_end_m2)
-    if profile == "conical":
-        return float(area_start_m2 + (area_end_m2 - area_start_m2) * (x / float(length_m)))
-    if _math.isclose(area_start_m2, area_end_m2, rel_tol=0.0, abs_tol=0.0):
-        return float(area_start_m2)
-    if profile == "exponential":
-        flare_rate = _math.log(area_end_m2 / area_start_m2) / float(length_m)
-        return float(area_start_m2 * _math.exp(flare_rate * x))
-    if profile == "hyperbolic":
-        inverse_area = (1.0 / area_start_m2) + ((1.0 / area_end_m2) - (1.0 / area_start_m2)) * (x / float(length_m))
-        return float(1.0 / inverse_area)
-    if profile == "parabolic":
-        fraction = x / float(length_m)
-        return float(area_start_m2 + (area_end_m2 - area_start_m2) * (fraction * fraction))
-    if profile == "lecleach":
-        fraction = x / float(length_m)
-        radius_start = _math.sqrt(area_start_m2 / _math.pi)
-        radius_end = _math.sqrt(area_end_m2 / _math.pi)
-        eased = 0.5 * (1.0 - _math.cos(_math.pi * fraction))
-        radius = radius_start + (radius_end - radius_start) * eased
-        return float(_math.pi * radius * radius)
-
-    if area_end_m2 < area_start_m2:
-        raise ValueError("tractrix profile requires area_end_m2 >= area_start_m2")
-    radius = _tractrix_radius_at_fraction(
-        _math.sqrt(area_start_m2 / _math.pi),
-        _math.sqrt(area_end_m2 / _math.pi),
-        x / float(length_m),
-    )
-    return float(_math.pi * radius * radius)
-
-
-def segment_midpoint_areas(
-    length_m: float,
-    area_start_m2: float,
-    area_end_m2: float,
-    segments: int,
-    profile: str = "conical",
-) -> _np.ndarray:
-    if segments <= 0:
-        raise ValueError("segments must be > 0")
-    dx = float(length_m) / int(segments)
-    x_mid = (_np.arange(int(segments), dtype=float) + 0.5) * dx
-    return _np.array(
-        [
-            area_at_position(length_m, area_start_m2, area_end_m2, float(x), profile)
-            for x in x_mid
-        ],
-        dtype=float,
-    )

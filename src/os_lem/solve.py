@@ -342,6 +342,7 @@ def _waveguide_sample_profile_quantity(
                 payload.area_start_m2,
                 payload.area_end_m2,
                 x_sample,
+                payload.profile,
             )
             values[idx] = volume_velocity / local_area_m2
 
@@ -638,7 +639,7 @@ def _waveguide_discrete_boundary_flows(point, system, waveguide_id):
         payload.area_start_m2,
         payload.area_end_m2,
         payload.segments,
-        profile=getattr(payload, "profile", "conical"),
+        profile=payload.profile,
     )
     endpoint_flow = point.waveguide_endpoint_flow[waveguide_id]
     boundary_flows = np.empty(payload.segments + 1, dtype=np.complex128)
@@ -684,7 +685,7 @@ def waveguide_line_profile_particle_velocity(point, system, waveguide_id, points
                 payload.area_start_m2,
                 payload.area_end_m2,
                 float(x_m),
-                getattr(payload, "profile", "conical"),
+                payload.profile,
             )
             for x_m in profile.x_m
         ],
