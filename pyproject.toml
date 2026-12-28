@@ -15,8 +15,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+fem = [
+  "ngsolve>=6.2.2501",
+]
 dev = [
   "pytest>=8.0",
+  "ngsolve>=6.2.2501",
 ]
 
 [tool.setuptools]
