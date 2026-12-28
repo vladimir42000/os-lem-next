@@ -7,9 +7,12 @@ here and recorded in `STATUS.md`.
 ## Tasks
 
 Each task is one session, one branch and one pull request. If a task turns out
-bigger, deliver a working part and split the rest here.
+bigger, deliver a working part and split the rest here. The brackets name the suggested
+model. Reviews: Opus, high effort.
 
-**1. Driver to round horn.** Feed the round horn from the LEM driver: rear volume,
+Tasks merged since the last review: 0
+
+**1. Driver to round horn.** [Opus, high effort] Feed the round horn from the LEM driver: rear volume,
 front chamber, throat. Gives real SPL, electrical impedance and excursion. Also add
 source resistance (Rg), which only exists in the unmerged os-lem branch
 `codex/poc3-kernel-alignment`.
@@ -18,47 +21,47 @@ Done when: agrees with those two within 0.1 dB up to 8 kHz on a baffled cone, an
 our own 1D cone where plane waves are valid; electrical power in equals losses plus
 radiated power.
 
-**2. Horn profiles.** Le Cleac'h, hyperbolic (Salmon family), OS-SE and R-OSSE, as one
+**2. Horn profiles.** [Sonnet, medium effort] Le Cleac'h, hyperbolic (Salmon family), OS-SE and R-OSSE, as one
 geometry module used by both the 1D and the round solver.
 Done when: each formula is checked against its published definition, and the R-OSSE
 sample in its author's paper comes out 260 mm wide and just under 80 mm long.
 
-**3. First comparison with a real measurement.** ATH ST260, free-standing, 1 inch throat.
+**3. First comparison with a real measurement.** [Opus, high effort] ATH ST260, free-standing, 1 inch throat.
 Compare polar curves normalized to on-axis; driver parameters are then not needed.
 Sources: geometry at-horns.eu/ST260.html (CC BY-NC-SA, so link it, do not copy it into
 the repository); measurement mtg-designs.com, waveguide shootout, 1 m, 4.5 ms gate,
 pictures only. Ignore the band above 14 kHz, where the driver's phase plug dominates.
 Done when: the differences per angle are reported honestly in `STATUS.md`.
 
-**4. Import and export.** Read and write FRD and ZMA, read REW text exports, write a
+**4. Import and export.** [Sonnet, medium effort] Read and write FRD and ZMA, read REW text exports, write a
 result bundle. Read a round horn outline from a CSV or from the section of an STL.
 
-**5. Studio, smallest useful version.** Move only what works from os-lem-studio
+**5. Studio, smallest useful version.** [Sonnet, medium effort] Move only what works from os-lem-studio
 (`backend/`, `frontend/`): choose or draw a round horn, enter a driver, see SPL,
 impedance and polar map. *Needs Vladimir: ten minutes of trying it.*
 
-**6. Optimiser for round horns.** Move `adaptive.py` and `workshop.py` from os-lem-opt.
+**6. Optimiser for round horns.** [Sonnet, medium effort] Move `adaptive.py` and `workshop.py` from os-lem-opt.
 Goal function: smooth directivity and impedance. *Needs Vladimir: what "good" means.*
 
-**7. Choose the 3D engine.** Same three cases (cap on a sphere, baffled piston, round
+**7. Choose the 3D engine.** [Opus, high effort] Same three cases (cap on a sphere, baffled piston, round
 horn against our own solver) on bempp-cl, NGSolve BEM and BEAT Engine. Compare error,
 memory, time and installation. *Needs Vladimir: run one script on the GPU workstation,
 then decide.*
 
-**8. 3D horns with symmetry.** Quarter and half models with the chosen engine.
+**8. 3D horns with symmetry.** [Opus, high effort] Quarter and half models with the chosen engine.
 Done when: matches the round solver on a round horn, and ausolveris
 `rectangular_horn.py` on a rectangular one.
 
-**9. Couple 3D to the driver network.** Same interface as task 1.
+**9. Couple 3D to the driver network.** [Opus, high effort] Same interface as task 1.
 
-**10. 3D geometry from FreeCAD, STEP and STL.** Reuse ausolveris `cad_mesh.py`.
+**10. 3D geometry from FreeCAD, STEP and STL.** [Sonnet, medium effort] Reuse ausolveris `cad_mesh.py`.
 
-**11. Asymmetric shapes to 30 kHz.** Compressed or fast BEM; see the memory figures below.
+**11. Asymmetric shapes to 30 kHz.** [Opus, high effort] Compressed or fast BEM; see the memory figures below.
 
-**12. Our own measured horn.** Printed horn with a B&C DE250 or JBL 2426H.
+**12. Our own measured horn.** [Sonnet, medium effort] Printed horn with a B&C DE250 or JBL 2426H.
 *Blocked until Vladimir is home.* Protocol below.
 
-**13. Version 1.0.** Tutorial, worked examples, installation on a clean Ubuntu.
+**13. Version 1.0.** [Sonnet, medium effort] Tutorial, worked examples, installation on a clean Ubuntu.
 
 ## Interfaces between modules
 
