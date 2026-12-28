@@ -1,7 +1,7 @@
 """Assemble a normalized model into an indexed acoustic network.
 
-The network is general: any graph of volumes, radiators, ducts and 1D
-waveguides is accepted. There is deliberately no recognition of named
+The network is general: any graph of volumes, radiators, ducts, 1D
+waveguides and round horns is accepted. There is deliberately no recognition of named
 enclosure types here; a topology is data, not code.
 """
 
@@ -14,7 +14,7 @@ from .errors import ValidationError
 from .model import NormalizedModel
 
 
-ElementKind = Literal["volume", "duct", "radiator", "waveguide_1d"]
+ElementKind = Literal["volume", "duct", "radiator", "waveguide_1d", "round_horn"]
 
 
 @dataclass(slots=True, frozen=True)
@@ -57,6 +57,7 @@ def assemble_system(model: NormalizedModel) -> AssembledSystem:
     Supported elements:
     - volumes (shunt to reference)
     - radiators (shunt to reference)
+    - round horns (shunt to reference)
     - ducts (series/branch between two acoustic nodes)
     - waveguide_1d (two-node branch element)
     """
@@ -98,6 +99,17 @@ def assemble_system(model: NormalizedModel) -> AssembledSystem:
                 ),
                 node_b=None,
                 payload=radiator,
+            )
+        )
+
+    for horn in model.round_horns:
+        shunt_elements.append(
+            AssembledElement(
+                id=horn.id,
+                kind="round_horn",
+                node_a=_require_known_node(horn.node, node_index, context=f"round_horn {horn.id}"),
+                node_b=None,
+                payload=horn,
             )
         )
 

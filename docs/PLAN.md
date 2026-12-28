@@ -10,16 +10,16 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 0
+Tasks merged since the last review: 1
 
-**1. Driver to round horn.** [Opus, high effort] Feed the round horn from the LEM driver: rear volume,
-front chamber, throat. Gives real SPL, electrical impedance and excursion. Also add
-source resistance (Rg), which only exists in the unmerged os-lem branch
-`codex/poc3-kernel-alignment`.
-Reuse: ausolveris `geometry/chamber_driver.py`, `geometry/driven_round_horn.py`.
-Done when: agrees with those two within 0.1 dB up to 8 kHz on a baffled cone, and with
-our own 1D cone where plane waves are valid; electrical power in equals losses plus
-radiated power.
+**1. Correct the pipe-end radiators.** [Opus, high effort] `_z_pade` in `elements/radiator.py` has a sign error:
+the numerator needs `- d2*x*x` (from Z = (1+R)/(1-R), Silva et al. 2009, arXiv 0811.3625).
+`flanged_piston` and `unflanged_piston` have 2.3 and 2.8 times too much low-frequency
+radiation resistance, and a negative one at high ka. POC2 and POC3 do not use them.
+Also: a radiator on the driver's front node takes its SPL from cone velocity times its own
+area, which is wrong when a chamber shares that node or the area is not Sd.
+Done when: resistance tends to (ka)^2/2 and (ka)^2/4, stays positive up to ka = 30, and a
+radiator behind a front chamber gives the SPL of a zero-length round horn at low ka.
 
 **2. Horn profiles.** [Sonnet, medium effort] Le Cleac'h, hyperbolic (Salmon family), OS-SE and R-OSSE, as one
 geometry module used by both the 1D and the round solver.
@@ -52,7 +52,8 @@ then decide.*
 Done when: matches the round solver on a round horn, and ausolveris
 `rectangular_horn.py` on a rectangular one.
 
-**9. Couple 3D to the driver network.** [Opus, high effort] Same interface as task 1.
+**9. Couple 3D to the driver network.** [Opus, high effort] Same interface as `RoundHornElement` in `model.py`:
+one `unit_solution(frequency)` that gives the source impedance and the field.
 
 **10. 3D geometry from FreeCAD, STEP and STL.** [Sonnet, medium effort] Reuse ausolveris `cad_mesh.py`.
 

@@ -12,12 +12,14 @@ import yaml
 from .driver import normalize_driver
 from .elements.radiator import default_radiation_space_for_model, normalize_radiation_space
 from .elements.waveguide_1d import PROFILES
+from .round_horn import horn_body
 from .errors import SchemaError, ValidationError
 from .model import (
     DuctElement,
     NormalizedModel,
     Observation,
     RadiatorElement,
+    RoundHornElement,
     VolumeElement,
     Waveguide1DElement,
 )
@@ -26,7 +28,7 @@ from .units import parse_value
 
 _TOP_LEVEL_ALLOWED = {"driver", "elements", "observations", "output", "meta"}
 
-_ALLOWED_ELEMENT_TYPES = {"volume", "duct", "waveguide_1d", "radiator"}
+_ALLOWED_ELEMENT_TYPES = {"volume", "duct", "waveguide_1d", "radiator", "round_horn"}
 _ALLOWED_RADIATOR_MODELS = {"infinite_baffle_piston", "unflanged_piston", "flanged_piston"}
 _ALLOWED_OBSERVATIONS = {
     "input_impedance",
@@ -57,6 +59,7 @@ _WAVEGUIDE_KEYS = {
     "loss",
 }
 _RADIATOR_KEYS = {"id", "type", "node", "model", "area"}
+_ROUND_HORN_KEYS = {"id", "type", "node", "profile", "outside"}
 
 
 def load_model(path: str | Path) -> dict[str, Any]:
@@ -93,10 +96,50 @@ def _validate_radiation_space_field(space: Any, context: str) -> str:
         raise ValidationError(str(exc)) from exc
 
 
+def _parse_outline(raw: Any, context: str) -> list[tuple[float, float]]:
+    if not isinstance(raw, (list, tuple)) or not raw:
+        raise ValidationError(f"{context} must be a non-empty list of [z, r] points")
+    points = []
+    for point in raw:
+        if not isinstance(point, (list, tuple)) or len(point) != 2:
+            raise ValidationError(f"{context} must contain [z, r] points, got {point!r}")
+        points.append((parse_value(point[0]), parse_value(point[1])))
+    return points
+
+
+def _normalize_round_horn(raw: dict[str, Any]) -> RoundHornElement:
+    unknown = sorted(set(raw.keys()) - _ROUND_HORN_KEYS)
+    if unknown:
+        raise ValidationError(f"Unknown round_horn fields: {unknown}")
+    for req in ("id", "type", "node", "profile"):
+        if req not in raw:
+            raise ValidationError(f"Missing required round_horn field: {req}")
+    context = f"round_horn[{raw['id']}]"
+    profile = _parse_outline(raw["profile"], f"{context}.profile")
+    outside = raw.get("outside")
+    if outside is not None:
+        outside = _parse_outline(outside, f"{context}.outside")
+    _require_positive(f"{context} throat radius", profile[0][1])
+    try:
+        body = horn_body(profile, outside)
+    except ValueError as exc:
+        raise ValidationError(f"{context}: {exc}") from exc
+    return RoundHornElement(
+        id=str(raw["id"]),
+        node=str(raw["node"]),
+        body=body,
+        throat_area_m2=math.pi * profile[0][1] ** 2,
+        mouth_z_m=0.0 if body.baffled else profile[-1][0],
+    )
+
+
 def _normalize_element(raw: dict[str, Any]):
     etype = raw.get("type")
     if etype not in _ALLOWED_ELEMENT_TYPES:
         raise ValidationError(f"Unsupported element type: {etype!r}")
+
+    if etype == "round_horn":
+        return _normalize_round_horn(raw)
 
     if etype == "volume":
         unknown = sorted(set(raw.keys()) - _VOLUME_KEYS)
@@ -246,6 +289,7 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
     ducts = []
     waveguides = []
     radiators = []
+    round_horns = []
 
     for raw in elements_raw:
         if not isinstance(raw, dict):
@@ -270,6 +314,8 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
             waveguides.append(elem)
         elif isinstance(elem, RadiatorElement):
             radiators.append(elem)
+        elif isinstance(elem, RoundHornElement):
+            round_horns.append(elem)
 
     observations = []
     for raw in observations_raw:
@@ -287,6 +333,7 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
         ducts=ducts,
         waveguides=waveguides,
         radiators=radiators,
+        round_horns=round_horns,
         observations=observations,
         node_order=node_order,
         metadata=dict(data.get("meta", {})),
@@ -299,12 +346,25 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
     return model, warnings
 
 
+def _validate_spl_target(data: dict[str, Any], is_round_horn: bool, context: str) -> None:
+    """A round horn has a computed field; other radiators have an assumed one."""
+    if is_round_horn:
+        for key in ("radiation_space", "observable_contract"):
+            if key in data:
+                raise ValidationError(f"{context}: {key} does not apply to a round_horn")
+        if "angle_deg" in data and not math.isfinite(parse_value(data["angle_deg"])):
+            raise ValidationError(f"{context}: angle_deg must be finite")
+    elif "angle_deg" in data:
+        raise ValidationError(f"{context}: angle_deg needs a round_horn target")
+
+
 def _validate_observation_references(model: NormalizedModel) -> None:
-    element_ids = {e.id for e in model.volumes + model.ducts + model.waveguides + model.radiators}
+    element_ids = {e.id for e in model.volumes + model.ducts + model.waveguides + model.radiators + model.round_horns}
     duct_ids = {e.id for e in model.ducts}
     waveguide_ids = {e.id for e in model.waveguides}
     radiator_ids = {e.id for e in model.radiators}
-    supported_element_observable_ids = duct_ids | waveguide_ids | radiator_ids
+    round_horn_ids = {e.id for e in model.round_horns}
+    supported_element_observable_ids = duct_ids | waveguide_ids | radiator_ids | round_horn_ids
     obs_ids = {o.id for o in model.observations}
     node_ids = set(model.node_order)
     driver_id = model.driver.id
@@ -331,12 +391,14 @@ def _validate_observation_references(model: NormalizedModel) -> None:
             target = data.get("target")
             if target not in element_ids:
                 raise ValidationError(f"Observation {obs.id!r} references missing element target")
+            if otype == "spl":
+                _validate_spl_target(data, target in round_horn_ids, f"Observation {obs.id!r}")
             if otype == "spl" and "radiation_space" in data:
                 _validate_radiation_space_field(data["radiation_space"], f"observation {obs.id!r}")
             if otype in {"element_volume_velocity", "element_particle_velocity"}:
                 if target not in supported_element_observable_ids:
                     raise ValidationError(
-                        f"Observation {obs.id!r} requires target element type duct, radiator, or waveguide_1d"
+                        f"Observation {obs.id!r} requires target element type duct, radiator, or waveguide_1d (or round_horn)"
                     )
                 location_value = data.get("location")
                 location = None if location_value is None else str(location_value).strip()
@@ -363,6 +425,9 @@ def _validate_observation_references(model: NormalizedModel) -> None:
             for term in terms:
                 if not isinstance(term, dict) or term.get("target") not in element_ids:
                     raise ValidationError(f"Observation {obs.id!r} has invalid spl_sum term target")
+                _validate_spl_target(term, term["target"] in round_horn_ids, f"Observation {obs.id!r}")
+                if "angle_deg" in term:
+                    raise ValidationError(f"Observation {obs.id!r}: spl_sum is on axis only")
                 if "radiation_space" in term:
                     _validate_radiation_space_field(term["radiation_space"], f"observation {obs.id!r} term {term.get('target')!r}")
 

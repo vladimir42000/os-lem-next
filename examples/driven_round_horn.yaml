@@ -1,0 +1,37 @@
+# A small driver with rear volume and front chamber on a free-standing round horn.
+# The driver values are illustrative, not those of a real product.
+# Without "outside", the mouth sits in an infinite baffle.
+meta:
+  name: driven_round_horn
+
+driver:
+  id: drv1
+  model: em_explicit
+  Re: 6 ohm
+  Le: 0.1 mH
+  Bl: 8
+  Mms: 0.001
+  Cms: 5e-5
+  Rms: 0.5
+  Sd: 15 cm2
+  source_voltage_rms: 2.83
+  series_resistance_ohm: 0.2
+  node_front: front
+  node_rear: rear
+
+elements:
+  - {id: rear_volume, type: volume, node: rear, value: 0.1 l}
+  - {id: front_chamber, type: volume, node: front, value: 0.001 l}
+  - id: horn
+    type: round_horn
+    node: front
+    # [z, r] from the throat to the mouth edge
+    profile: [[0 mm, 12.7 mm], [40 mm, 20 mm], [80 mm, 45 mm], [110 mm, 100 mm]]
+    # from the mouth edge around the back to the axis
+    outside: [[110 mm, 106 mm], [0 mm, 55 mm], [-60 mm, 50 mm], [-60 mm, 0 mm]]
+
+observations:
+  - {id: zin, type: input_impedance, target: drv1}
+  - {id: excursion, type: cone_displacement, target: drv1}
+  - {id: spl_axis, type: spl, target: horn, distance: 1 m}
+  - {id: spl_30deg, type: spl, target: horn, distance: 1 m, angle_deg: 30}

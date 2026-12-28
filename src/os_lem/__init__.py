@@ -8,6 +8,7 @@ from .model import (
     DuctElement,
     Waveguide1DElement,
     RadiatorElement,
+    RoundHornElement,
     Observation,
     NormalizedModel,
 )
@@ -26,6 +27,7 @@ __all__ = [
     "DuctElement",
     "Waveguide1DElement",
     "RadiatorElement",
+    "RoundHornElement",
     "Observation",
     "NormalizedModel",
 ]
