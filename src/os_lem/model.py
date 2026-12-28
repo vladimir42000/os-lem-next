@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .round_horn import RoundBody, RoundSolution, unit_velocity_solution
+
 
 @dataclass(slots=True)
 class Driver:
@@ -62,6 +64,21 @@ class RadiatorElement:
 
 
 @dataclass(slots=True)
+class RoundHornElement:
+    """Horn throat at ``node``, loaded by the round-horn field solver."""
+
+    id: str
+    node: str
+    body: RoundBody
+    throat_area_m2: float
+    mouth_z_m: float  # in the coordinates of ``body``; SPL distances start here
+
+    def unit_solution(self, frequency_hz: float) -> RoundSolution:
+        """Field for a throat velocity of 1 m/s RMS."""
+        return unit_velocity_solution(self.body, frequency_hz)
+
+
+@dataclass(slots=True)
 class Observation:
     id: str
     type: str
@@ -75,6 +92,7 @@ class NormalizedModel:
     ducts: list[DuctElement] = field(default_factory=list)
     waveguides: list[Waveguide1DElement] = field(default_factory=list)
     radiators: list[RadiatorElement] = field(default_factory=list)
+    round_horns: list[RoundHornElement] = field(default_factory=list)
     observations: list[Observation] = field(default_factory=list)
     node_order: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)

@@ -56,6 +56,9 @@ def validate_topology(model: NormalizedModel) -> None:
     for rad in model.radiators:
         shunt_nodes.add(rad.node)
 
+    for horn in model.round_horns:
+        shunt_nodes.add(horn.node)
+
     for comp in _connected_components(graph):
         if comp and not (comp & shunt_nodes):
             raise ValidationError(

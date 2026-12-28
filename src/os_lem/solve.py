@@ -37,6 +37,7 @@ from .model import (
     DuctElement,
     NormalizedModel,
     RadiatorElement,
+    RoundHornElement,
     VolumeElement,
     Waveguide1DElement,
 )
@@ -355,6 +356,7 @@ def build_acoustic_matrix(system: AssembledSystem, frequency_hz: float) -> Acous
     Supported stamps:
     - volume: shunt admittance to reference
     - radiator: shunt admittance to reference
+    - round_horn: shunt admittance to reference, from the field solver
     - duct: branch admittance between two acoustic nodes
     - waveguide_1d: reduced 2-port branch admittance between two acoustic nodes
     """
@@ -379,6 +381,12 @@ def build_acoustic_matrix(system: AssembledSystem, frequency_hz: float) -> Acous
             z = radiator_impedance(payload.model, omega, payload.area_m2)
             y = 1.0 / z
             Yaa[element.node_a, element.node_a] += y
+
+        elif element.kind == "round_horn":
+            payload = element.payload
+            assert isinstance(payload, RoundHornElement)
+            z = payload.unit_solution(frequency_hz).source_impedance_pa_s_m3
+            Yaa[element.node_a, element.node_a] += 1.0 / z
 
         else:
             raise RuntimeError(f"unsupported shunt element kind {element.kind!r}")
@@ -824,6 +832,39 @@ def _validate_mouth_observable_area_consistency(system: AssembledSystem, element
     return float(connected_area_m2)
 
 
+def round_horn_volume_velocity(sweep: SolvedFrequencySweep, element: AssembledElement) -> np.ndarray:
+    """RMS volume velocity into the throat of a round horn."""
+    payload = element.payload
+    assert isinstance(payload, RoundHornElement)
+    impedance = np.array([payload.unit_solution(float(f)).source_impedance_pa_s_m3 for f in sweep.frequency_hz])
+    return sweep.pressures[:, element.node_a] / impedance
+
+
+def round_horn_pressure(
+    sweep: SolvedFrequencySweep,
+    system: AssembledSystem,
+    horn_id: str,
+    angles_deg,
+    distance_m: float = 1.0,
+) -> np.ndarray:
+    """Complex RMS pressure, shape (frequencies, angles), around the mouth centre."""
+    element = next((e for e in system.shunt_elements if e.kind == "round_horn" and e.id == horn_id), None)
+    if element is None:
+        raise ValueError(f"unknown round_horn id {horn_id!r}")
+    if distance_m <= 0.0:
+        raise ValueError("distance_m must be > 0")
+    payload = element.payload
+    assert isinstance(payload, RoundHornElement)
+    angles = np.deg2rad(np.atleast_1d(np.asarray(angles_deg, dtype=float)))
+    if payload.body.baffled and np.any(np.cos(angles) < -1e-9):
+        raise ValueError("a horn in an infinite baffle has no field beyond 90 degrees")
+    z = payload.mouth_z_m + distance_m * np.cos(angles)
+    r = distance_m * np.abs(np.sin(angles))
+    velocity = round_horn_volume_velocity(sweep, element) / payload.throat_area_m2
+    unit = np.array([payload.unit_solution(float(f)).pressure_rms_pa(z, r) for f in sweep.frequency_hz])
+    return unit * velocity[:, None]
+
+
 def radiator_observation_pressure(
     sweep: SolvedFrequencySweep,
     system: AssembledSystem,
@@ -833,7 +874,14 @@ def radiator_observation_pressure(
     *,
     observable_contract: str | None = None,
 ) -> np.ndarray:
-    """Return complex on-axis far-field pressure for one radiator over a sweep."""
+    """Return complex on-axis pressure for one radiator or round horn over a sweep.
+
+    Far field for a radiator; exact at any distance for a round horn, whose
+    field is computed, so ``radiation_space`` does not apply to it.
+    """
+
+    if any(e.kind == "round_horn" and e.id == radiator_id for e in system.shunt_elements):
+        return round_horn_pressure(sweep, system, radiator_id, 0.0, distance_m)[:, 0]
 
     element = _find_radiator_element(system, radiator_id)
     payload = element.payload
