@@ -1,0 +1,223 @@
+"""Rotationally symmetric horns and radiators, solved with high-order FEM.
+
+The air outside the body is meshed and closed by an absorbing layer (PML), so
+there is no plane-wave or infinite-baffle assumption. Beyond the mesh the field
+is continued exactly with spherical waves.
+
+Phasors are RMS with exp(+j*omega*t), as in the LEM kernel.
+Needs NGSolve: pip install "os-lem[fem]"
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Sequence
+
+import numpy as np
+from scipy.special import eval_legendre, spherical_jn, spherical_yn
+
+from .constants import C0, P_REF, RHO0
+
+Point = tuple[float, float]
+
+
+@dataclass(frozen=True)
+class RoundBody:
+    """Outline of a rigid body of revolution, as (z, r) points in metres.
+
+    The outline runs from the axis in front of the body (largest z, or the
+    throat disc) to the axis behind it. ``source_segments`` lists the segments
+    (0 is the first) that vibrate; all others are rigid.
+
+    With ``baffled=True`` the outline ends at r > 0 on the plane z = 0, which
+    is a rigid infinite baffle with the listener on the side z > 0.
+    """
+
+    points: tuple[Point, ...]
+    source_segments: tuple[int, ...] = (0,)
+    baffled: bool = False
+
+    def __post_init__(self) -> None:
+        p = np.asarray(self.points, dtype=float)
+        if p.ndim != 2 or p.shape[1] != 2 or len(p) < 2 or not np.isfinite(p).all():
+            raise ValueError("points must be at least two finite (z, r) pairs")
+        if np.any(p[:, 1] < 0) or np.any(p[1:-1, 1] == 0):
+            raise ValueError("only the first and last points may lie on the axis")
+        if np.any(np.hypot(*np.diff(p, axis=0).T) == 0):
+            raise ValueError("consecutive points must differ")
+        if p[0, 1] != 0:
+            raise ValueError("the outline must start on the axis (r = 0)")
+        if self.baffled:
+            if p[-1, 0] != 0 or p[-1, 1] <= 0 or np.any(p[:, 0] > 0):
+                raise ValueError("a baffled outline must stay at z <= 0 and end at z = 0, r > 0")
+        elif p[-1, 1] != 0:
+            raise ValueError("a free-standing outline must end on the axis (r = 0)")
+        if not self.source_segments or not set(self.source_segments) <= set(range(len(p) - 1)):
+            raise ValueError("source_segments must name existing segments")
+
+
+def horn_body(profile: Sequence[Point], outside: Sequence[Point] | None = None) -> RoundBody:
+    """Horn driven by a flat piston filling its throat.
+
+    ``profile`` is the inner wall as (z, r) from throat to mouth edge.
+    ``outside`` continues from the mouth edge around the back to the axis; it
+    must end at r = 0. Without it, the mouth is flush in an infinite baffle and
+    z is shifted so that the mouth plane is z = 0.
+    """
+    inner = [(float(z), float(r)) for z, r in profile]
+    if outside is None:
+        z_mouth = inner[-1][0]
+        inner = [(z - z_mouth, r) for z, r in inner]
+        return RoundBody(((inner[0][0], 0.0), *inner), baffled=True)
+    return RoundBody(((inner[0][0], 0.0), *inner, *((float(z), float(r)) for z, r in outside)))
+
+
+@dataclass(frozen=True)
+class RoundSolution:
+    """Field of one body at one frequency."""
+
+    frequency_hz: float
+    source_impedance_pa_s_m3: complex  # mean source pressure / volume velocity
+    source_area_m2: float
+    unknowns: int
+    _centre_z_m: float
+    _radius_m: float
+    _coefficients: np.ndarray
+
+    @property
+    def source_impedance_normalized(self) -> complex:
+        """Source impedance divided by rho*c/area."""
+        return self.source_impedance_pa_s_m3 * self.source_area_m2 / (RHO0 * C0)
+
+    def pressure_rms_pa(self, z_m, r_m) -> np.ndarray:
+        """Complex pressure at points outside the sphere that just encloses the body."""
+        z = np.asarray(z_m, dtype=float) - self._centre_z_m
+        r = np.asarray(r_m, dtype=float)
+        distance = np.hypot(z, r)
+        if np.any(distance < self._radius_m * (1 - 1e-9)):
+            raise ValueError(f"points must be at least {self._radius_m:.3f} m from z = {self._centre_z_m:.3f} m")
+        k = 2 * np.pi * self.frequency_hz / C0
+        total = np.zeros(np.broadcast(z, r).shape, dtype=complex)
+        for n, a in enumerate(self._coefficients):
+            total = total + a * _hankel(n, k * distance) / _hankel(n, k * self._radius_m) * eval_legendre(n, z / distance)
+        return total
+
+    def polar_spl_db(self, angles_deg, distance_m: float = 1.0, origin_z_m: float = 0.0) -> np.ndarray:
+        """SPL on an arc around (origin_z_m, r = 0); 0 degrees is on axis."""
+        t = np.deg2rad(np.asarray(angles_deg, dtype=float))
+        p = self.pressure_rms_pa(origin_z_m + distance_m * np.cos(t), distance_m * np.abs(np.sin(t)))
+        return 20 * np.log10(np.maximum(np.abs(p), 1e-30) / P_REF)
+
+
+def _hankel(n, x):
+    """Outgoing spherical wave for exp(+j*omega*t)."""
+    return spherical_jn(n, x) - 1j * spherical_yn(n, x)
+
+
+def solve_round_body(
+    body: RoundBody,
+    frequency_hz: float,
+    velocity_rms_m_s: complex = 1.0,
+    *,
+    order: int = 6,
+    elements_per_wavelength: float = 2.0,
+) -> RoundSolution:
+    """Radiation of a body whose source segments move with a given normal velocity.
+
+    Raise ``order`` by 2 to check mesh convergence.
+    """
+    try:
+        import ngsolve as ng
+        from netgen.geom2d import SplineGeometry
+    except ImportError as exc:
+        raise ImportError('solve_round_body needs NGSolve: pip install "os-lem[fem]"') from exc
+
+    if not np.isfinite(frequency_hz) or frequency_hz <= 0:
+        raise ValueError("frequency_hz must be > 0")
+    if order < 2 or elements_per_wavelength <= 0:
+        raise ValueError("order must be >= 2 and elements_per_wavelength > 0")
+
+    outline = np.asarray(body.points, dtype=float)
+    k = 2 * np.pi * frequency_hz / C0
+    wavelength = C0 / frequency_hz
+    if body.baffled:
+        centre = 0.0
+        extent = float(np.max(outline[:, 1]))
+    else:
+        centre = 0.5 * float(outline[:, 0].min() + outline[:, 0].max())
+        extent = float(np.max(np.hypot(outline[:, 0] - centre, outline[:, 1])))
+    inner = extent * 1.05 + 0.1 * wavelength
+    outer = inner + 0.8 * wavelength
+
+    # Geometry in (x, y) = (r, z - centre); air is on the left of the outline.
+    geo = SplineGeometry()
+    ids = [geo.AppendPoint(float(r), float(z - centre)) for z, r in outline]
+    for i, pair in enumerate(zip(ids, ids[1:])):
+        name = "source" if i in body.source_segments else "rigid"
+        geo.Append(["line", *pair], bc=name, leftdomain=1, rightdomain=0)
+
+    end = np.pi / 2 if body.baffled else np.pi
+    arcs = []
+    for radius, left, right in ((inner, 2, 1), (outer, 0, 2)):
+        steps = np.linspace(0.0, end, 7 if body.baffled else 13)
+        nodes = [geo.AppendPoint(0.0, radius)]
+        for a, b in zip(steps, steps[1:]):
+            mid, control = 0.5 * (a + b), radius / np.cos(0.5 * (b - a))
+            c = geo.AppendPoint(control * np.sin(mid), control * np.cos(mid))
+            last = b == steps[-1]
+            x = 0.0 if last and not body.baffled else radius * np.sin(b)
+            y = 0.0 if last and body.baffled else radius * np.cos(b)
+            nodes.append(geo.AppendPoint(x, y))
+            geo.Append(["spline3", nodes[-2], c, nodes[-1]], bc="arc", leftdomain=left, rightdomain=right)
+        arcs.append(nodes)
+    # Symmetry axis and baffle are both natural (zero normal velocity) boundaries.
+    geo.Append(["line", ids[0], arcs[0][0]], bc="rigid", leftdomain=0, rightdomain=1)
+    geo.Append(["line", arcs[0][0], arcs[1][0]], bc="rigid", leftdomain=0, rightdomain=2)
+    geo.Append(["line", ids[-1], arcs[0][-1]], bc="rigid", leftdomain=1, rightdomain=0)
+    geo.Append(["line", arcs[0][-1], arcs[1][-1]], bc="rigid", leftdomain=2, rightdomain=0)
+    geo.SetMaterial(1, "air")
+    geo.SetMaterial(2, "pml")
+    mesh = ng.Mesh(geo.GenerateMesh(maxh=min(wavelength / elements_per_wavelength, inner / 3)))
+    mesh.Curve(order)
+    mesh.SetPML(ng.pml.Radial(rad=inner, alpha=1j, origin=(0, 0)), "pml")
+
+    # NGSolve's PML absorbs exp(-i*omega*t) waves; conjugate the result at the end.
+    # It stretches derivatives but not the axisymmetric weight, so stretch r here,
+    # by material: a deep baffled horn also reaches past the radius `inner`.
+    rho = ng.sqrt(ng.x**2 + ng.y**2)
+    weight = mesh.MaterialCF({"air": ng.x, "pml": ng.x * (1 + 1j * (rho - inner) / rho)})
+    space = ng.H1(mesh, order=order, complex=True)
+    u, v = space.TnT()
+    a = ng.BilinearForm(weight * (ng.grad(u) * ng.grad(v) - k * k * u * v) * ng.dx, symmetric=True)
+    load = ng.LinearForm(-1j * k * RHO0 * C0 * ng.x * v * ng.ds("source"))
+    with ng.TaskManager():
+        a.Assemble()
+        load.Assemble()
+        field = ng.GridFunction(space)
+        field.vec.data = a.mat.Inverse(space.FreeDofs(), inverse="sparsecholesky") * load.vec
+
+    area = 2 * np.pi * ng.Integrate(ng.x * ng.ds("source"), mesh)
+    mean = 2 * np.pi * ng.Integrate(field * ng.x * ng.ds("source"), mesh) / area
+
+    # Project the field on a sphere close to the body on Legendre polynomials.
+    radius = min(1.1 * extent, inner * (1 - 1e-6))
+    modes = int(np.ceil(k * radius + 6 * (k * radius) ** (1 / 3))) + 20
+    x, w = np.polynomial.legendre.leggauss(2 * modes)
+    if body.baffled:
+        x, w = x[x > 0], 2 * w[x > 0]
+    values = np.array([field(mesh(radius * np.sqrt(1 - c * c), radius * c)) for c in x])
+    coefficients = np.array(
+        [
+            0.0 if body.baffled and n % 2 else (n + 0.5) * np.sum(w * values * eval_legendre(n, x))
+            for n in range(modes)
+        ]
+    )
+    return RoundSolution(
+        frequency_hz=float(frequency_hz),
+        source_impedance_pa_s_m3=complex(np.conj(mean)) / area,
+        source_area_m2=float(area),
+        unknowns=int(space.ndof),
+        _centre_z_m=centre,
+        _radius_m=float(radius),
+        _coefficients=np.conj(coefficients) * velocity_rms_m_s,
+    )
