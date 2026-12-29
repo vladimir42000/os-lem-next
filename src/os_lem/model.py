@@ -49,7 +49,7 @@ class Waveguide1DElement:
     length_m: float
     area_start_m2: float
     area_end_m2: float
-    profile: str
+    profile: str | tuple[tuple[float, float], ...]  # name, or (x, radius) table
     segments: int = 8
     loss: float | None = None
     flow_resistivity: float = 0.0

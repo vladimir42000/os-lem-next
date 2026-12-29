@@ -5,6 +5,9 @@ Area profiles, with x running from node_a (0) to node_b (length):
 - conical:     radius is linear in x
 - exponential: log(area) is linear in x
 - tractrix:    tractrix contour stretched to the given end radii and length
+
+A profile may also be a table of (x, radius) points from ``os_lem.profiles``;
+the radius is linear between them.
 """
 
 from __future__ import annotations
@@ -66,10 +69,10 @@ def area_at_position(
     area_start_m2: float,
     area_end_m2: float,
     x_m: float,
-    profile: str = "conical",
+    profile: str | tuple[tuple[float, float], ...] = "conical",
 ) -> float:
     """Cross-section area at x_m; positions outside the line are clamped to its ends."""
-    if profile not in PROFILES:
+    if isinstance(profile, str) and profile not in PROFILES:
         raise ValueError(f"unsupported waveguide_1d profile {profile!r}; expected one of {PROFILES}")
     if length_m <= 0.0:
         raise ValueError("length_m must be > 0")
@@ -81,6 +84,9 @@ def area_at_position(
         return float(area_start_m2)
     if fraction == 1.0:
         return float(area_end_m2)
+    if not isinstance(profile, str):
+        x, r = np.asarray(profile, dtype=float).T
+        return float(math.pi * np.interp(x_m, x, r) ** 2)
     if profile == "exponential":
         return float(area_start_m2 * (area_end_m2 / area_start_m2) ** fraction)
 
@@ -98,7 +104,7 @@ def segment_midpoint_areas(
     area_start_m2: float,
     area_end_m2: float,
     segments: int,
-    profile: str = "conical",
+    profile: str | tuple[tuple[float, float], ...] = "conical",
 ) -> np.ndarray:
     if segments <= 0:
         raise ValueError("segments must be > 0")

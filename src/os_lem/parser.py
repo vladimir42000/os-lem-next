@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import math
 
 from pathlib import Path
@@ -12,6 +13,7 @@ import yaml
 from .driver import normalize_driver
 from .elements.radiator import default_radiation_space_for_model, normalize_radiation_space
 from .elements.waveguide_1d import PROFILES
+from .profiles import SHAPES, HornProfile, closed_back
 from .round_horn import horn_body
 from .errors import SchemaError, ValidationError
 from .model import (
@@ -107,6 +109,53 @@ def _parse_outline(raw: Any, context: str) -> list[tuple[float, float]]:
     return points
 
 
+# YAML names that carry a unit in the Python name.
+_SHAPE_KEY_ARGS = {
+    "throat_radius": "throat_radius_m",
+    "mouth_radius": "mouth_radius_m",
+    "length": "length_m",
+    "cutoff": "cutoff_hz",
+}
+
+
+def _parse_shape(raw: dict[str, Any], context: str) -> HornProfile:
+    name = raw.get("shape")
+    if name not in SHAPES:
+        raise ValidationError(f"{context}.shape {name!r} is not supported; expected one of {', '.join(SHAPES)}")
+    parameters = inspect.signature(SHAPES[name]).parameters
+    keys = {key: arg for key, arg in _SHAPE_KEY_ARGS.items() if arg in parameters}
+    keys.update({arg: arg for arg in parameters if arg not in _SHAPE_KEY_ARGS.values()})
+    unknown = sorted(set(raw) - set(keys) - {"shape"})
+    if unknown:
+        raise ValidationError(f"Unknown {context} fields for shape {name}: {unknown}")
+    missing = [key for key, arg in keys.items() if parameters[arg].default is inspect.Parameter.empty and key not in raw]
+    if missing:
+        raise ValidationError(f"Missing {context} fields for shape {name}: {missing}")
+    try:
+        return SHAPES[name](**{keys[key]: parse_value(value) for key, value in raw.items() if key != "shape"})
+    except ValueError as exc:
+        raise ValidationError(f"{context}: {exc}") from exc
+
+
+def _normalize_shaped_waveguide(raw: dict[str, Any]) -> dict[str, Any]:
+    """Fill in length, end areas and area table from the shape."""
+    context = f"waveguide_1d[{raw.get('id')}].profile"
+    given = sorted({"length", "area_start", "area_end"} & set(raw))
+    if given:
+        raise ValidationError(f"{context} has a shape, which already sets {given}")
+    table = _parse_shape(raw["profile"], context).area_law
+    if table is None:
+        raise ValidationError(f"{context}: the wall turns back, so there is no 1D model; use round_horn")
+    return {
+        "segments": 64,
+        **raw,
+        "length": table[-1][0],
+        "area_start": math.pi * table[0][1] ** 2,
+        "area_end": math.pi * table[-1][1] ** 2,
+        "profile": table,
+    }
+
+
 def _normalize_round_horn(raw: dict[str, Any]) -> RoundHornElement:
     unknown = sorted(set(raw.keys()) - _ROUND_HORN_KEYS)
     if unknown:
@@ -115,9 +164,19 @@ def _normalize_round_horn(raw: dict[str, Any]) -> RoundHornElement:
         if req not in raw:
             raise ValidationError(f"Missing required round_horn field: {req}")
     context = f"round_horn[{raw['id']}]"
-    profile = _parse_outline(raw["profile"], f"{context}.profile")
+    if isinstance(raw["profile"], dict):
+        profile = _parse_shape(raw["profile"], f"{context}.profile").wall
+    else:
+        profile = _parse_outline(raw["profile"], f"{context}.profile")
     outside = raw.get("outside")
-    if outside is not None:
+    if isinstance(outside, dict):
+        if set(outside) != {"thickness"}:
+            raise ValidationError(f"{context}.outside mapping takes only 'thickness'")
+        try:
+            outside = closed_back(tuple(profile), parse_value(outside["thickness"]))
+        except ValueError as exc:
+            raise ValidationError(f"{context}.outside: {exc}") from exc
+    elif outside is not None:
         outside = _parse_outline(outside, f"{context}.outside")
     _require_positive(f"{context} throat radius", profile[0][1])
     try:
@@ -129,7 +188,7 @@ def _normalize_round_horn(raw: dict[str, Any]) -> RoundHornElement:
         node=str(raw["node"]),
         body=body,
         throat_area_m2=math.pi * profile[0][1] ** 2,
-        mouth_z_m=0.0 if body.baffled else profile[-1][0],
+        mouth_z_m=0.0 if body.baffled else max(z for z, _ in profile),  # a rolled lip ends further back
     )
 
 
@@ -176,6 +235,8 @@ def _normalize_element(raw: dict[str, Any]):
         )
 
     if etype == "waveguide_1d":
+        if isinstance(raw.get("profile"), dict):
+            raw = _normalize_shaped_waveguide(raw)
         unknown = sorted(set(raw.keys()) - _WAVEGUIDE_KEYS)
         if unknown:
             raise ValidationError(f"Unknown waveguide_1d fields: {unknown}")
@@ -199,9 +260,9 @@ def _normalize_element(raw: dict[str, Any]):
         if not math.isfinite(flow_resistivity) or flow_resistivity < 0:
             raise ValidationError("flow_resistivity must be finite and >= 0 Pa s/m2")
         profile = raw.get("profile", "conical")
-        if not isinstance(profile, str):
+        if not isinstance(profile, (str, tuple)):
             raise ValidationError(f"waveguide_1d[{raw['id']}].profile must be a string")
-        if profile not in PROFILES:
+        if isinstance(profile, str) and profile not in PROFILES:
             raise ValidationError(
                 f"waveguide_1d[{raw['id']}].profile {profile!r} is not supported; expected one of {', '.join(PROFILES)}"
             )

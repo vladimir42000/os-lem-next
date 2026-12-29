@@ -10,12 +10,7 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 2
-
-**2. Horn profiles.** [Sonnet, medium effort] Le Cleac'h, hyperbolic (Salmon family), OS-SE and R-OSSE, as one
-geometry module used by both the 1D and the round solver.
-Done when: each formula is checked against its published definition, and the R-OSSE
-sample in its author's paper comes out 260 mm wide and just under 80 mm long.
+Tasks merged since the last review: 3
 
 **3. First comparison with a real measurement.** [Opus, high effort] ATH ST260, free-standing, 1 inch throat.
 Compare polar curves normalized to on-axis; driver parameters are then not needed.
@@ -79,6 +74,14 @@ one `unit_solution(frequency)` that gives the source impedance and the field.
 **Existing tools** (surveyed December 2026)
 - Boundary Lab / BEAT Engine: coupled BEM-FEM-LEM desktop tool, GPL, solver in Julia.
 - NGSolve has built-in BEM since August 2025; bempp-cl is the older Python BEM library.
+
+**Horn shapes**
+- A Hornresp Le Cleac'h profile export (1 inch throat, 320 Hz, T 0.8, 180 degrees) would
+  close the last open check. *From Vladimir, when convenient; blocks nothing.*
+- The ST260 is an OS-SE with a roll-back (260 x 82 mm, 1 inch throat), not the R-OSSE sample.
+  Its page gives no profile formula values, only STEP/STL in release/ST260.zip: task 3 needs
+  the outline from that file. *From Vladimir: attach the zip, or allow at-horns.eu and
+  mtg-designs.com in the session's network settings.*
 
 **Pipe ends**
 - The paper behind our pipe-end radiators (arXiv 0811.3625, eqs. 21-22) also has a fit within
