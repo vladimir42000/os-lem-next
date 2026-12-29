@@ -115,12 +115,6 @@ def segment_midpoint_areas(
     )
 
 
-def segment_endpoint_positions(length_m: float, segments: int) -> np.ndarray:
-    if segments <= 0:
-        raise ValueError("segments must be > 0")
-    return np.linspace(0.0, length_m, segments + 1, dtype=float)
-
-
 def uniform_segment_transfer(
     omega: float,
     length_m: float,

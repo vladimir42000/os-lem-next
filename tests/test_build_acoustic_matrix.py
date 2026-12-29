@@ -73,6 +73,14 @@ def _waveguide_expected_equivalent_admittance(
     return Y_ee - Y_ei @ np.linalg.solve(Y_ii, Y_ie)
 
 
+def _nodal_admittance(built) -> np.ndarray:
+    """The matrix with the two waves of each waveguide eliminated (not possible at a half wave)."""
+    n = built.matrix.shape[0] - 2 * len(built.waveguide_responses)
+    nodes, waves = slice(None, n), slice(n, None)
+    m = built.matrix
+    return m[nodes, nodes] - m[nodes, waves] @ np.linalg.solve(m[waves, waves], m[waves, nodes])
+
+
 def test_build_acoustic_matrix_returns_complex_square_matrix() -> None:
     model = NormalizedModel(
         driver=_driver(),
@@ -86,8 +94,8 @@ def test_build_acoustic_matrix_returns_complex_square_matrix() -> None:
     built = build_acoustic_matrix(system, 100.0)
 
     assert built.frequency_hz == 100.0
-    assert built.Yaa.shape == (3, 3)
-    assert np.iscomplexobj(built.Yaa)
+    assert built.matrix.shape == (3, 3)
+    assert np.iscomplexobj(built.matrix)
 
 
 def test_build_acoustic_matrix_stamps_volume_and_radiator_on_diagonal() -> None:
@@ -104,9 +112,9 @@ def test_build_acoustic_matrix_stamps_volume_and_radiator_on_diagonal() -> None:
     yv = volume_admittance(omega, model.volumes[0].value_m3)
     yr = 1.0 / radiator_impedance(model.radiators[0].model, omega, model.radiators[0].area_m2)
 
-    np.testing.assert_allclose(built.Yaa[1, 1], yv)
-    np.testing.assert_allclose(built.Yaa[2, 2], yr)
-    np.testing.assert_allclose(built.Yaa[0, 0], 0.0 + 0.0j)
+    np.testing.assert_allclose(built.matrix[1, 1], yv)
+    np.testing.assert_allclose(built.matrix[2, 2], yr)
+    np.testing.assert_allclose(built.matrix[0, 0], 0.0 + 0.0j)
 
 
 def test_build_acoustic_matrix_stamps_duct_as_two_node_branch() -> None:
@@ -127,7 +135,7 @@ def test_build_acoustic_matrix_stamps_duct_as_two_node_branch() -> None:
     expected[0, 2] -= y
     expected[2, 0] -= y
 
-    np.testing.assert_allclose(built.Yaa, expected)
+    np.testing.assert_allclose(_nodal_admittance(built), expected)
 
 
 def test_build_acoustic_matrix_stamps_waveguide_as_reduced_two_port_branch() -> None:
@@ -159,7 +167,7 @@ def test_build_acoustic_matrix_stamps_waveguide_as_reduced_two_port_branch() -> 
     expected[2, 0] += Y_eq[1, 0]
     expected[2, 2] += Y_eq[1, 1]
 
-    np.testing.assert_allclose(built.Yaa, expected)
+    np.testing.assert_allclose(_nodal_admittance(built), expected)
 
 
 def test_build_acoustic_matrix_superposes_all_supported_stamps() -> None:
@@ -187,7 +195,7 @@ def test_build_acoustic_matrix_superposes_all_supported_stamps() -> None:
     expected[0, 2] -= yd
     expected[2, 0] -= yd
 
-    np.testing.assert_allclose(built.Yaa, expected)
+    np.testing.assert_allclose(_nodal_admittance(built), expected)
 
 
 
@@ -228,8 +236,8 @@ def test_build_acoustic_matrix_waveguide_constant_area_is_segmentation_invariant
     coarse_system = assemble_system(coarse_model)
     fine_system = assemble_system(fine_model)
 
-    coarse_matrix = build_acoustic_matrix(coarse_system, 100.0).Yaa
-    fine_matrix = build_acoustic_matrix(fine_system, 100.0).Yaa
+    coarse_matrix = _nodal_admittance(build_acoustic_matrix(coarse_system, 100.0))
+    fine_matrix = _nodal_admittance(build_acoustic_matrix(fine_system, 100.0))
 
     np.testing.assert_allclose(coarse_matrix, fine_matrix, rtol=1e-12, atol=1e-15)
 
@@ -253,7 +261,7 @@ def test_build_acoustic_matrix_waveguide_refinement_differences_shrink() -> None
             node_order=["front", "rear", "port"],
         )
         system = assemble_system(model)
-        return build_acoustic_matrix(system, 100.0).Yaa
+        return _nodal_admittance(build_acoustic_matrix(system, 100.0))
 
     Y4 = _matrix_for_segments(4)
     Y8 = _matrix_for_segments(8)
@@ -321,7 +329,7 @@ def test_build_acoustic_matrix_superposes_parallel_waveguide_bundle_between_same
     expected[2, 1] += Y_main[1, 0] + Y_shunt[1, 0]
     expected[2, 2] += Y_main[1, 1] + Y_shunt[1, 1]
 
-    np.testing.assert_allclose(built.Yaa, expected)
+    np.testing.assert_allclose(_nodal_admittance(built), expected)
 
 
 def test_build_acoustic_matrix_superposes_three_waveguides_at_true_junction_node() -> None:
@@ -385,4 +393,4 @@ def test_build_acoustic_matrix_superposes_three_waveguides_at_true_junction_node
     expected[4, 2] += Y_tap[1, 0]
     expected[4, 4] += Y_tap[1, 1]
 
-    np.testing.assert_allclose(built.Yaa, expected)
+    np.testing.assert_allclose(_nodal_admittance(built), expected)
