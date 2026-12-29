@@ -16,6 +16,13 @@
   - our 1D cone up to ka = 1 at the mouth: SPL within 0.12 dB on average;
   - electrical power equals losses plus far-field power within 0.5 % of the radiated power.
 - Source resistance (`series_resistance_ohm`). Input impedance includes it.
+- Pipe-end radiators `flanged_piston` and `unflanged_piston` (Silva et al. 2009). Resistance
+  tends to (ka)^2/2 and (ka)^2/4 and is positive up to ka = 30. Checked up to ka = 2 against
+  Levine-Schwinger (unflanged, exact) and our field solver (flanged): |R| and end correction
+  within 8 %, which is the accuracy the paper states.
+- A radiator's SPL comes from the flow through it, so chambers and ducts on the driver's front
+  node count, and its area need not be Sd. Piston behind a 0.5 l chamber, up to ka = 1:
+  within 0.005 dB of the closed form and 0.05 dB of a zero-length round horn.
 
 ## Known limits
 - On-axis SPL differs from AKABAK by 2-3 dB on average above 5 kHz.
@@ -24,9 +31,10 @@
 - The round-horn solver has a flat piston at the throat, rigid walls and lossless air.
   Chambers are lumped: no cavity modes, no phase plug, so a real compression driver
   will depart from the model at high frequency.
-- `flanged_piston` and `unflanged_piston` are wrong (sign error, see plan task 1). Use
-  `infinite_baffle_piston` or `round_horn` until then.
-- A radiator on the driver's front node ignores a chamber on that node in its SPL.
+- Pipe-end radiators are a fit up to ka = 3.83 and extrapolated above. Their impedance is off
+  by 1 % (flanged) and 3 % (unflanged) at ka = 1, 4 % and 8 % at ka = 2, 9 % and 15 % at 3.5.
+- The round-horn solver puts the reactance of a sharp-edged pipe end 1 % low at low ka.
+  Raising `order` reduces this slowly.
 - Nothing has been compared with a measured loudspeaker yet.
 
 ## Decisions
@@ -43,3 +51,7 @@
   driver costs no new field solution: 200 frequencies take 23 s first, then 2 s (2 cores).
 - 2026-12-29 One session per task; the plan, status and rules in this repository replace
   any long-running manager chat.
+- 2026-12-29 Pipe-end radiators corrected. Results of older models that use them change: in
+  `offset_line_minimal.yaml` total SPL by up to 8 dB at line resonances below 1 kHz (0.5 dB
+  on average; they were damped too much), in `vented_box.yaml` by 0.015 dB. POC2 and POC3
+  are unchanged.

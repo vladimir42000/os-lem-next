@@ -39,26 +39,42 @@ def horn(profile=CONE, **extra):
     return {"id": "horn", "type": "round_horn", "node": "front", "profile": profile, **extra}
 
 
-def test_flat_piston_matches_closed_form_circuit_and_field():
-    """A horn of zero length is a baffled piston: every quantity has a formula."""
-    a = 0.03
-    f = np.array([20, 100, 300, 1000, 3000, 10000, 30000.0])
-    r = run_simulation(model(horn([[0, a]])), f)
-
+def baffled_piston_closed_form(f, a, front_volume):
+    """Impedance, cone velocity and on-axis SPL at 1 m: a chamber feeding a piston of radius a."""
     s, k, area = 2j * np.pi * f, 2 * np.pi * f / C0, np.pi * a**2
     x = 2 * k * a
     load = RHO0 * C0 / area * (1 - 2 * j1(x) / x + 2j * struve(1, x) / x)
     bulk = RHO0 * C0**2
-    front = 1 / (s * FRONT / bulk + 1 / load)
+    front = 1 / (s * front_volume / bulk + 1 / load)
     mechanical = RMS + s * MMS + 1 / (s * CMS) + SD**2 * (front + bulk / (s * REAR))
     z = RE + s * LE + BL**2 / mechanical
     velocity = VOLTAGE / z * BL / mechanical
     mouth_velocity = velocity * SD * front / load / area
     axis = RHO0 * C0 * mouth_velocity * (np.exp(-1j * k) - np.exp(-1j * k * np.hypot(1, a)))
+    return z, velocity, 20 * np.log10(np.abs(axis) / P_REF)
 
+
+def test_flat_piston_matches_closed_form_circuit_and_field():
+    """A horn of zero length is a baffled piston: every quantity has a formula."""
+    a = 0.03
+    f = np.array([20, 100, 300, 1000, 3000, 10000, 30000.0])
+    r = run_simulation(model(horn([[0, a]])), f)
+    z, velocity, spl = baffled_piston_closed_form(f, a, FRONT)
     np.testing.assert_allclose(r.series["z"], z, rtol=1e-3)
     np.testing.assert_allclose(r.series["v"], velocity, rtol=3e-3)
-    np.testing.assert_allclose(r.series["spl"], 20 * np.log10(np.abs(axis) / P_REF), atol=0.05)
+    np.testing.assert_allclose(r.series["spl"], spl, atol=0.05)
+
+
+def test_radiator_behind_a_chamber_matches_a_horn_of_zero_length():
+    """Same piston as a radiator: its area is not Sd, and the chamber resonates near ka = 0.5."""
+    a, large = 0.03, 5e-4
+    f = np.geomspace(20, C0 / (2 * np.pi * a), 25)  # up to ka = 1
+    chamber = {"id": "large_chamber", "type": "volume", "node": "front", "value": large}
+    end = {"id": "end", "type": "radiator", "node": "front", "model": "infinite_baffle_piston", "area": np.pi * a**2}
+    lumped = run_simulation(model(chamber, end, spl_target="end"), f)
+    field = run_simulation(model(chamber, horn([[0, a]])), f)
+    np.testing.assert_allclose(lumped.series["spl"], baffled_piston_closed_form(f, a, FRONT + large)[2], atol=0.005)
+    np.testing.assert_allclose(lumped.series["spl"], field.series["spl"], atol=0.05)
 
 
 @pytest.mark.parametrize("mount", [{}, {"outside": OUTSIDE}], ids=["baffled", "free"])
