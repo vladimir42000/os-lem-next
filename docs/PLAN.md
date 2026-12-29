@@ -10,14 +10,11 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 4
-
-**4. Import and export.** [Sonnet, medium effort] Read and write FRD and ZMA, read REW text exports, write a
-result bundle. Read a round horn outline from a CSV or from the section of an STL.
+Tasks merged since the last review: 5 — **the review comes before task 5.**
 
 **5. Studio, smallest useful version.** [Sonnet, medium effort] Move only what works from os-lem-studio
 (`backend/`, `frontend/`): choose or draw a round horn, enter a driver, see SPL,
-impedance and polar map. *Needs Vladimir: ten minutes of trying it.*
+impedance and polar map. Use `write_bundle`, `read_response` and `read_outline_stl/csv`. *Needs Vladimir: ten minutes of trying it.*
 
 **6. Optimiser for round horns.** [Sonnet, medium effort] Move `adaptive.py` and `workshop.py` from os-lem-opt.
 Goal function: smooth directivity and impedance. *Needs Vladimir: what "good" means.*
@@ -74,8 +71,10 @@ one `unit_solution(frequency)` that gives the source impedance and the field.
 - The ST260 (at-horns.eu) is an OS-SE with a roll-back, 260 x 83 mm, STEP and STL only, CC BY-NC-SA:
   link it, do not copy it here. Its designer calls the R-OSSE sample an approximation of it.
   The ST260W (260 x 52 mm) is a different, wider horn with published R-OSSE values.
+- `read_outline_stl` has only seen Netgen's files. Any STL saved from FreeCAD or another CAD program
+  would test it. *From Vladimir, when convenient; blocks nothing.* The same for a REW text export.
 - NGSolve reads STEP: `netgen.occ.OCCGeometry(path).shape` times a half-plane face gives the wall
-  outline in a few lines (useful for tasks 4 and 10).
+  outline in a few lines (useful for task 10).
 - The ABEC project ST260-ABEC_project.zip would show how the designer defines throat impedance,
   the one place where we differ from him. *From Vladimir, when convenient; blocks nothing.*
 

@@ -25,6 +25,15 @@
     without chamber: SPL within 0.04 dB, impedance and velocity within 0.002 dB;
   - our 1D cone up to ka = 1 at the mouth: SPL within 0.12 dB on average;
   - electrical power equals losses plus far-field power within 0.5 % of the radiated power.
+- Files (`os_lem.files`): reads FRD, ZMA and REW or AKABAK text exports (tab, space, comma or
+  semicolon; decimal point or comma); writes FRD and ZMA. `write_bundle(result, folder)` writes SPL
+  as FRD, input impedance as ZMA, the rest as CSV (RMS), and `summary.json` with the model.
+  `result.pressure_rms_pa(id)` gives the complex pressure behind an SPL curve.
+  POC3 exported SPL against AKABAK's: phase (time of flight included) median difference 2 degrees
+  or less up to 5 kHz.
+- Round horn outlines from CSV (z, r) or from the section of a round STL (`os_lem.outlines`), in
+  Python. STL files written by Netgen: throat impedance within 1 % and directivity within 0.1 dB of
+  the true cone at 1 and 8 kHz; the ST260W within 0.25 % and 0.04 dB, 500 Hz to 16 kHz.
 - Source resistance (`series_resistance_ohm`). Input impedance includes it.
 - Pipe-end radiators `flanged_piston` and `unflanged_piston` (Silva et al. 2009). Resistance
   tends to (ka)^2/2 and (ka)^2/4 and is positive up to ka = 30. Checked up to ka = 2 against
@@ -57,6 +66,12 @@
   Checked once by hand; his geometry is not ours to copy, so no test can repeat it.
 
 ## Known limits
+- Excursion and cone velocity are 180 degrees from AKABAK's in phase (POC3, whole band): the
+  opposite direction counts as positive. Magnitudes are not affected.
+- The REW reader follows REW's description of its text format; no file saved by REW has been tried.
+- STL outlines need a closed, round, single body with a wall and a flat rear face around the
+  throat, the horn axis through the origin. Flange holes on the cut are refused. Behind the driver
+  the outline is closed by our own shape (5 mm deep). Not tried on a CAD program's export.
 - On-axis SPL differs from AKABAK by 2-3 dB on average above 5 kHz.
 - 1D waveguides assume plane waves, so they are not valid when the horn is wide
   compared with the wavelength. Use the round-horn solver there.

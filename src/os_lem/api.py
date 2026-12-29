@@ -7,6 +7,7 @@ two explicit names and never as a bare "excursion".
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
@@ -63,6 +64,7 @@ class SimulationResult:
     series: Mapping[str, np.ndarray | LineProfileResult]
     units: Mapping[str, str]
     observation_types: Mapping[str, str]
+    model_dict: Mapping[str, Any]  # the input, as given
 
     @property
     def frequencies_hz(self) -> np.ndarray:
@@ -111,6 +113,13 @@ class SimulationResult:
         """
         return _spl_db(round_horn_pressure(self.sweep, self.system, round_horn_id, angles_deg, distance_m))
 
+    def pressure_rms_pa(self, observation_id: str) -> np.ndarray:
+        """Complex RMS pressure behind an ``spl`` or ``spl_sum`` observation."""
+        observation = next((o for o in self.model.observations if o.id == observation_id), None)
+        if observation is None or observation.type not in ("spl", "spl_sum"):
+            raise ValueError(f"{observation_id!r} is not an spl or spl_sum observation")
+        return _observation_pressure(self.model, self.system, self.sweep, observation)
+
     def _first_series_for_type(self, obs_type: str) -> np.ndarray | None:
         for obs_id, current_type in self.observation_types.items():
             if current_type == obs_type:
@@ -154,6 +163,7 @@ def run_simulation(model_dict: Mapping[str, Any], frequencies_hz: Sequence[float
         series=series,
         units=units,
         observation_types=observation_types,
+        model_dict=deepcopy(dict(model_dict)),
     )
 
 
@@ -269,32 +279,8 @@ def _evaluate_observation(
         # Recover the SAME complex pressure that generated the target SPL,
         # including its radiation, distance and coherent-sum conventions.
         target_observation = next(o for o in model.observations if o.id == target_id)
-        target_data = target_observation.data
-        if "angle_deg" in target_data:
-            target_series = round_horn_pressure(
-                sweep,
-                system,
-                str(target_data["target"]),
-                parse_value(target_data["angle_deg"]),
-                _parse_distance_m(target_data.get("distance", 1.0)),
-            )[:, 0]
-        elif target_observation.type == "spl":
-            target_series = radiator_observation_pressure(
-                sweep,
-                system,
-                str(target_data["target"]),
-                _parse_distance_m(target_data.get("distance", 1.0)),
-                radiation_space=_resolve_radiation_space(model, target_data.get("radiation_space")),
-                observable_contract=_resolve_observable_contract(target_data.get("observable_contract")),
-            )
-        elif target_observation.type == "spl_sum":
-            target_series = summed_radiator_observation_pressure(
-                sweep,
-                system,
-                target_data["terms"],
-                radiation_space=_resolve_radiation_space(model, target_data.get("radiation_space")),
-                observable_contract=_resolve_observable_contract(target_data.get("observable_contract")),
-            )
+        if target_observation.type in ("spl", "spl_sum"):
+            target_series = _observation_pressure(model, system, sweep, target_observation)
         elif not np.iscomplexobj(target_series):
             raise ValueError("group_delay requires a complex response or an SPL observation")
         if len(sweep.frequency_hz) < 3:
@@ -307,6 +293,34 @@ def _evaluate_observation(
         f"Observation type {otype!r} is not supported by os_lem.api"
     )
 
+
+
+def _observation_pressure(
+    model: NormalizedModel,
+    system: AssembledSystem,
+    sweep: SolvedFrequencySweep,
+    observation: Observation,
+) -> np.ndarray:
+    """Complex pressure of an spl or spl_sum observation, with its distance and radiation settings."""
+    data = observation.data
+    if "angle_deg" in data:
+        angle = parse_value(data["angle_deg"])
+        distance_m = _parse_distance_m(data.get("distance", 1.0))
+        return round_horn_pressure(sweep, system, str(data["target"]), angle, distance_m)[:, 0]
+    space = _resolve_radiation_space(model, data.get("radiation_space"))
+    contract = _resolve_observable_contract(data.get("observable_contract"))
+    if observation.type == "spl":
+        return radiator_observation_pressure(
+            sweep,
+            system,
+            str(data["target"]),
+            _parse_distance_m(data.get("distance", 1.0)),
+            radiation_space=space,
+            observable_contract=contract,
+        )
+    return summed_radiator_observation_pressure(
+        sweep, system, data["terms"], radiation_space=space, observable_contract=contract
+    )
 
 
 def _evaluate_element_observation(

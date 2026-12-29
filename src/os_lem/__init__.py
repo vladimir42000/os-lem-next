@@ -2,6 +2,8 @@
 
 from .api import run_simulation, SimulationResult, LineProfileResult
 from .constants import RHO0, C0, Z0, P_REF, DEFAULT_DRIVE_V_RMS
+from .files import ResponseData, read_response, write_bundle, write_frd, write_zma
+from .outlines import read_outline_csv, read_outline_stl
 from .model import (
     Driver,
     VolumeElement,
@@ -13,7 +15,16 @@ from .model import (
     NormalizedModel,
 )
 
+__version__ = "0.1.0"
+
 __all__ = [
+    "ResponseData",
+    "read_response",
+    "write_bundle",
+    "write_frd",
+    "write_zma",
+    "read_outline_csv",
+    "read_outline_stl",
     "RHO0",
     "C0",
     "Z0",
