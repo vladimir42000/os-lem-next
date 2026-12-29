@@ -63,7 +63,7 @@ def _model(enclosure):
 
 
 def _independent_pressure(enclosure, frequency_hz):
-    """Compute coherent far-field pressure from independent network equations."""
+    """Compute coherent far-field pressure, without the flight, from independent network equations."""
     w = 2.0 * np.pi * frequency_hz
     sd = 132.0e-4
     compliance = .055 / (RHO0 * C0**2 * sd**2)
@@ -106,7 +106,8 @@ def test_acoustic_group_delay_uses_pressure_phase_not_spl_magnitude(enclosure):
     actual = run_simulation(model, FREQUENCIES)
     independent_pressure, independent_zin = _independent_pressure(enclosure, FREQUENCIES)
 
-    expected_ms = -1000.0 * np.gradient(
+    # Every source is 1 m away, which delays the whole pressure by 1 m / c.
+    expected_ms = 1000.0 / C0 - 1000.0 * np.gradient(
         np.unwrap(np.angle(independent_pressure)), 2.0 * np.pi * FREQUENCIES,
     )
     actual_ms = 1000.0 * actual.series["acoustic_delay"]

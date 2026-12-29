@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .constants import P_REF
+from .constants import C0, P_REF
 
 if TYPE_CHECKING:
     from .api import SimulationResult
@@ -171,20 +171,30 @@ def _require_increasing(axis: np.ndarray) -> None:
         raise ValueError("frequencies (or positions) must be finite, not negative and increasing")
 
 
-def write_bundle(result: SimulationResult, directory: str | Path) -> list[Path]:
+def write_bundle(
+    result: SimulationResult, directory: str | Path, *, phase_reference_distance_m: float = 0.0
+) -> list[Path]:
     """Write every observation of a result to a folder, with a summary.json.
 
-    SPL goes to FRD with the phase of the pressure: a radiator's is without the
-    time of flight to the microphone (as in AKABAK's exports), a round horn's
-    includes it (see ``summed_radiator_observation_pressure`` for sums). SPL is
-    floored at -506 dB, where the phase means nothing.
+    SPL goes to FRD with the phase of the pressure, which holds the time of flight
+    from every source, so the curves of a bundle may be added. SPL is floored at
+    -506 dB, where the phase means nothing.
+
+    ``phase_reference_distance_m`` takes the flight over that one distance off the
+    phase of every SPL curve and off its group delay. Levels do not change. Give 1 to
+    compare a model observed at 1 m with AKABAK, whose exports hold no time of flight.
+    Curves from bundles with different values must not be added.
+
     Input impedance goes to ZMA, everything else to CSV. Velocity, displacement,
     pressure and flow are RMS. Existing files of the same name are replaced;
     if any value cannot be written, no file is.
     """
     from . import __version__
-    from .api import LineProfileResult
+    from .api import LineProfileResult, spl_sources
 
+    if not (np.isfinite(phase_reference_distance_m) and phase_reference_distance_m >= 0):
+        raise ValueError("phase_reference_distance_m must be finite and >= 0")
+    flight_s = float(phase_reference_distance_m) / C0
     names = [name.lower() for name in result.series]
     for name in result.series:
         if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_ .-]*", name) or names.count(name.lower()) > 1:
@@ -193,13 +203,18 @@ def write_bundle(result: SimulationResult, directory: str | Path) -> list[Path]:
 
     texts: dict[str, str] = {}
     f = result.frequencies_hz
+    flight_off = np.exp(2j * np.pi * f * flight_s)
+    frd_header = f"* Time of flight taken off the phase: {float(phase_reference_distance_m)!r} m\n{_FRD_HEADER}"
+    given = {observation.id: observation for observation in result.model.observations}
     observations = {}
     for name, series in result.series.items():
         kind, unit = result.observation_types[name], result.units[name]
         entry = {"type": kind, "unit": unit}
         if kind in ("spl", "spl_sum"):
             file = f"{name}.frd"
-            texts[file] = _table_text(_FRD_HEADER, "\t", f, series, np.angle(result.pressure_rms_pa(name), deg=True))
+            pressure = result.pressure_rms_pa(name) * flight_off
+            texts[file] = _table_text(frd_header, "\t", f, series, np.angle(pressure, deg=True))
+            entry["sources"] = spl_sources(result.model, given[name])
         elif kind == "input_impedance":
             file = f"{name}.zma"
             texts[file] = _table_text(_ZMA_HEADER, "\t", f, np.abs(series), np.angle(series, deg=True))
@@ -210,6 +225,8 @@ def write_bundle(result: SimulationResult, directory: str | Path) -> list[Path]:
                 entry["frequency_hz"] = series.frequency_hz
             else:
                 axis, x, values = "frequency_hz", f, series
+                if kind == "group_delay" and given[given[name].data["target"]].type in ("spl", "spl_sum"):
+                    values = values - flight_s
             unit_name = unit.replace("^", "").replace("/", "_per_")
             if np.iscomplexobj(values):
                 header = f"{axis},magnitude_{unit_name}_rms,phase_deg"
@@ -224,6 +241,11 @@ def write_bundle(result: SimulationResult, directory: str | Path) -> list[Path]:
     summary = {
         "os_lem_version": __version__,
         "phase_convention": "exp(+j*omega*t), degrees",
+        "amplitudes": "RMS; dB SPL re 20 uPa RMS",
+        "phase_reference_distance_m": float(phase_reference_distance_m),
+        "phase_reference_note": "The time of flight over this distance was taken off every spl and spl_sum "
+        "phase and off their group delays; 0 means the phase holds all of it. Levels are at distance_m.",
+        "speed_of_sound_m_per_s": C0,
         "frequencies_hz": f.tolist(),
         "observations": observations,
         "warnings": list(result.warnings),

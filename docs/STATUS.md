@@ -37,13 +37,14 @@
   semicolon; decimal point or comma). Refuses what does not fit one format throughout; of 60,000
   random files none was misread. `pressure_rms_pa` converts dB SPL, `impedance_ohm` ohms. Written
   FRD and ZMA read back exactly. `write_bundle(result, folder)`: SPL as FRD, input impedance as
-  ZMA, the rest as CSV (RMS), and `summary.json` with the model.
-  `result.pressure_rms_pa(id)` gives the complex pressure behind an SPL curve.
-  POC3 exported SPL against AKABAK's: phase median difference 0.2 degrees up to 5 kHz.
-- Phase of pressure: a radiator's SPL has no time of flight to the microphone (AKABAK exports
-  none either); a round horn's has it. A sum with a radiator in it is referred to the smallest
-  distance, so path differences count. Never add exported FRDs elsewhere (12 dB off at 1 kHz for
-  1 and 1.5 m): use `spl_sum`. To be repaired (plan).
+  ZMA, the rest as CSV (RMS), and `summary.json` with the model. `result.pressure_rms_pa(id)`: complex.
+- One phase for every pressure: radiators and round horns hold the whole time of flight, so exported
+  curves add up to `spl_sum` within 1e-9, and a silent source changes nothing. Baffled piston against
+  the exact formula, 50 Hz to 6 kHz, radiator (100 m) and round horn (1 m): 0.02 degrees, 0.003 dB.
+  `write_bundle(..., phase_reference_distance_m=1)` takes the flight over one distance off all SPL phases
+  and their group delays; `summary.json` states it, RMS, and each source's distance, angle and space.
+  With 1 m, POC3 against AKABAK: median 0.1 degrees below 1 kHz, 0.2 up to 5 kHz, group delay 0.02 ms.
+  Hornresp below 200 Hz, polarity reversed: 0.4 degrees on average (POC2), 0.8 (POC3).
 - Round horn outlines from CSV (z, r) or from the section of a round STL (`os_lem.outlines`), in
   Python. STL files written by Netgen: throat impedance within 1 % and directivity within 0.1 dB of
   the true cone at 1 and 8 kHz; the ST260W within 0.25 % and 0.04 dB, 500 Hz to 16 kHz.
@@ -91,8 +92,8 @@
   last digit of the published constants moves that limit by 5 %, another printed form by 30 %.
 - `write_bundle` writes nothing if a value is bad, but a disk error half way leaves files behind.
   `ResponseData` does not know its unit: the caller picks `pressure_rms_pa` or `impedance_ohm`.
-- Group delay is wrong without any sign if the phase turns more than 180 degrees between two
-  frequencies (at 1 m flight time: steps over 171 Hz), and meaningless at a pressure null.
+- Group delay is wrong without any sign if the phase, without the flight over the shortest distance,
+  turns more than 180 degrees between two frequencies, and meaningless at a pressure null.
 - OS-SE with n <= 1 and s > 0, or with k = 0, does not keep the stated throat angle.
 - The measured-horn comparison is relative to on-axis: blind to an error common to all angles.
 - The STL roundness check allows 1 % of the widest radius, whatever the frequency.
@@ -111,9 +112,8 @@
 - The round-horn solver puts a sharp-edged pipe end's reactance 1 % low at low ka (less with `order`).
 - Le Cleac'h has no published closed formula. Ours is the exact equidistant-wavefront construction,
   not compared point by point with Hornresp or his spreadsheet.
-- The OS-SE and R-OSSE formulas were read from a text extraction of the author's PDFs;
-  square-root extents were restored by hand. The R-OSSE sample size agrees; OS-SE has no
-  published size to check.
+- OS-SE and R-OSSE were read from a text extraction of the author's PDFs, square-root extents restored
+  by hand. The R-OSSE sample size agrees; OS-SE has no published size to check.
 - A horn whose wall turns back in z has no 1D model, except Le Cleac'h (area on the wavefronts).
 - The `tractrix` 1D profile is a tractrix stretched to fit given ends, against the naming
   rule in CLAUDE.md. To be renamed (plan).
@@ -127,6 +127,7 @@
 ## Decisions
 - 2026-12-29 Left to Claude by Vladimir, after an outside audit: driver mass, phase, tractrix name and
   tag as written in the plan. The audit's figures were recomputed and hold.
+- 2026-12-29 An export keeps the time of flight unless told otherwise. Radiator FRDs written before lack it.
 - 2026-12-29 1D lines are solved with the waves sent into both ends as unknowns, not end pressures.
   Reference cases and examples moved by less than 1e-9.
 - 2026-12-29 `mouth_directivity_only` is refused, as two outside audits advised: it put the piston

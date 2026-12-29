@@ -29,7 +29,8 @@ A driver with rear volume and front chamber on such a horn is an ordinary model 
 `result.polar_spl_db("horn", angles)`.
 
 Curves go out as FRD and ZMA with `write_bundle(result, "folder")`; `read_response` reads them and
-REW text exports. `read_outline_stl` and `read_outline_csv` give a round horn's outline from a file.
+REW text exports. Their phase holds the time of flight, so they may be added; AKABAK leaves it out, so
+compare with `phase_reference_distance_m=1` for a microphone at 1 m. `read_outline_stl` and `read_outline_csv` give a round horn's outline from a file.
 
 Install with `pip install -e ".[dev]"` and test with `python -m pytest`.
 See [docs/STATUS.md](docs/STATUS.md) for what works and what comes next.

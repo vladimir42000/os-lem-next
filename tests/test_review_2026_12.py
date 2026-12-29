@@ -52,10 +52,9 @@ def test_radiator_and_round_horn_are_summed_on_one_time_axis():
         {"id": "h", "type": "round_horn", "node": "front", "profile": [(0.0, 0.02), (0.005, 0.02)]})
     f = 100.0
     result = run_simulation(model, [f])
-    delay = np.exp(2j * np.pi * f / C0 * 3.0)  # the horn's field carries it, the piston's does not
     piston, horn, both = (result.pressure_rms_pa(n)[0] for n in ("piston", "horn", "both"))
-    assert abs(np.angle(horn * delay / piston, deg=True)) < 3  # 315 degrees of flight removed
-    np.testing.assert_allclose(both, piston + horn * delay, rtol=1e-9)
+    assert abs(np.angle(horn / piston, deg=True)) < 3  # the flight over 3 m is 315 degrees
+    np.testing.assert_allclose(both, piston + horn, rtol=1e-9)
 
 
 @pytest.mark.parametrize("frequencies", [[100.0, 100.0, 200.0], [300.0, 200.0, 100.0], [100.0, np.nan, 200.0]])

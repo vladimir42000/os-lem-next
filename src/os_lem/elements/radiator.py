@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import cmath
 import math
 
 from scipy.special import j1, struve
@@ -94,6 +95,9 @@ def radiator_observation_transfer(
     *,
     radiation_space: str | None = None,
 ) -> complex:
+    """On-axis far-field pressure per volume velocity, time of flight included."""
+    if distance_m <= 0.0:
+        raise ValueError("distance_m must be > 0")
     token = default_radiation_space_for_model(model) if radiation_space is None else normalize_radiation_space(radiation_space)
     coeff = 1j * omega * RHO0 / (solid_angle_for_radiation_space(token) * distance_m)
-    return coeff
+    return coeff * cmath.exp(-1j * omega / C0 * distance_m)
