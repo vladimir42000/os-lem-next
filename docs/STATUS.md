@@ -15,7 +15,8 @@
   - R-OSSE sample, free-standing, 100 Hz to 30 kHz: no visible change at higher solver order.
 - Checked against AKABAK and Hornresp on two cabinets (POC2, POC3) and an exact cone.
   POC3 mean differences: impedance within 0.01 ohm from 200 Hz up (0.04 below), peak excursion
-  0.003 mm, SPL 0.1 dB below 1 kHz, against AKABAK.
+  0.003 mm, SPL 0.1 dB below 1 kHz, against AKABAK. Largest: 0.06 ohm and 0.31 dB (200 Hz to
+  1 kHz), 0.034 mm of 1.52. The auditor's own transfer-matrix model agrees with ours to 1e-11 dB.
 - Round horns and radiators (`os_lem.round_horn`): free-standing or in an infinite
   baffle, 20 Hz to 30 kHz, throat impedance and polar response. Checked against a
   vibrating cap on a sphere, a baffled piston, and power balance. NGSolve based.
@@ -28,13 +29,16 @@
   - our 1D cone up to ka = 1 at the mouth: SPL within 0.12 dB on average;
   - electrical power equals losses plus far-field power within 0.5 % of the radiated power.
 - Files (`os_lem.files`): reads FRD, ZMA and REW or AKABAK text exports (tab, space, comma or
-  semicolon; decimal point or comma); writes FRD and ZMA. `write_bundle(result, folder)` writes SPL
-  as FRD, input impedance as ZMA, the rest as CSV (RMS), and `summary.json` with the model.
+  semicolon; decimal point or comma). Refuses what does not fit one format throughout; of 60,000
+  random files none was misread. `pressure_rms_pa` converts dB SPL, `impedance_ohm` ohms. Written
+  FRD and ZMA read back exactly. `write_bundle(result, folder)`, all files or none: SPL as FRD,
+  input impedance as ZMA, the rest as CSV (RMS), and `summary.json` with the model.
   `result.pressure_rms_pa(id)` gives the complex pressure behind an SPL curve.
   POC3 exported SPL against AKABAK's: phase median difference 0.2 degrees up to 5 kHz.
 - Phase of pressure: a radiator's SPL has no time of flight to the microphone (AKABAK exports
   none either); a round horn's has it. A sum with a radiator in it is referred to the smallest
-  distance, so path differences count; before December 2026 they were ignored.
+  distance, so path differences count. Never add exported FRDs elsewhere (12 dB off at 1 kHz for
+  1 and 1.5 m): use `spl_sum`. To be repaired (plan).
 - Round horn outlines from CSV (z, r) or from the section of a round STL (`os_lem.outlines`), in
   Python. STL files written by Netgen: throat impedance within 1 % and directivity within 0.1 dB of
   the true cone at 1 and 8 kHz; the ST260W within 0.25 % and 0.04 dB, 500 Hz to 16 kHz.
@@ -73,18 +77,15 @@
 - `ts_classic` takes the moving mass from Fs and Vas, which includes the air the driver was
   measured in, and radiators then add air again: the resonance comes out low (7.9 % in
   `free_air.yaml`). Give `em_explicit` the bare mass (Mmd). Waiting for a decision.
-- `observable_contract: mouth_directivity_only` is wrong: 2 J1(ka)/ka with ka alone is the
-  90 degree value, not on-axis (-4.8 dB at ka = 2). Do not use it. Waiting for a decision.
 - A 1D line at an exact half wave (343.2 Hz for 0.5 m) is singular: with one segment an error
   is raised, with several the result is silently off (3 % in impedance seen). 1e-9 away in
   relative frequency it is exact. To be repaired (plan).
 - `radiation_space` scales the observed pressure only, not the load on the source.
 - Radiators load the network separately: no mutual radiation impedance between, say, a port
   and a cone close together.
-- `duct` is a lumped mass, for k*L well below 1; a port longer than that is a `waveguide_1d`.
-  It has no end corrections of its own.
-- Stuffing outside 0.01 <= f/resistivity <= 1 is only warned about; far below, the model can
-  even give out power.
+- `duct` is a lumped mass without end corrections, for k*L well below 1; else use `waveguide_1d`.
+- Stuffing outside 0.01 <= f/resistivity <= 1 is only warned about. Below 0.0008 (4 Hz at
+  5000 Pa s/m2, 40 Hz at 50,000) the material gives out power.
 - Group delay is wrong without any sign if the phase turns more than 180 degrees between two
   frequencies (at 1 m flight time: steps over 171 Hz), and meaningless at a pressure null.
 - OS-SE with n <= 1 and s > 0, or with k = 0, does not keep the stated throat angle.
@@ -105,8 +106,7 @@
   will depart from the model at high frequency.
 - Pipe-end radiators are a fit up to ka = 3.83 and extrapolated above. Their impedance is off
   by 1 % (flanged) and 3 % (unflanged) at ka = 1, 4 % and 8 % at ka = 2, 9 % and 15 % at 3.5.
-- The round-horn solver puts the reactance of a sharp-edged pipe end 1 % low at low ka.
-  Raising `order` reduces this slowly.
+- The round-horn solver puts a sharp-edged pipe end's reactance 1 % low at low ka (less with `order`).
 - Le Cleac'h has no published closed formula. Ours is the exact equidistant-wavefront
   construction; it has not been compared point by point with Hornresp or his spreadsheet.
 - The OS-SE and R-OSSE formulas were read from a text extraction of the author's PDFs;
@@ -124,6 +124,8 @@
   His definition is not stated; open.
 
 ## Decisions
+- 2026-12-29 `mouth_directivity_only` is refused, as two outside audits advised: it put the piston
+  factor for 90 degrees on the axis (-4.8 dB at ka = 2). `raw` is the exact on-axis far field.
 - 2026-12-29 Review: POC3's model had the mass AKABAK derives from fs (0.87 g, air included)
   and not Hornresp's Mmd (0.81 g). Corrected, and the POC3 limits tightened. POC2 was right.
 - 2026-12-28 Partial restart from os-lem `322dae6`; the four old repositories stay as archive.
@@ -137,8 +139,6 @@
   finer mesh: at 25 kHz it was still 0.2 dB off with 1600 x 192 cells.
 - 2026-12-29 Field solutions are kept in memory per outline and frequency, so changing the
   driver costs no new field solution: 200 frequencies take 23 s first, then 2 s (2 cores).
-- 2026-12-29 One session per task; the plan, status and rules in this repository replace
-  any long-running manager chat.
 - 2026-12-29 Pipe-end radiators corrected. Results of older models that use them change: in
   `offset_line_minimal.yaml` total SPL by up to 8 dB at line resonances below 1 kHz (0.5 dB
   on average; they were damped too much), in `vented_box.yaml` by 0.015 dB. POC2 and POC3
