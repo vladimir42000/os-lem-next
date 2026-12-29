@@ -16,7 +16,7 @@
 - Checked against AKABAK and Hornresp on two cabinets (POC2, POC3) and an exact cone.
   POC3 mean differences: impedance within 0.01 ohm from 200 Hz up (0.04 below), peak excursion
   0.003 mm, SPL 0.1 dB below 1 kHz, against AKABAK. Largest: 0.06 ohm and 0.31 dB (200 Hz to
-  1 kHz), 0.034 mm of 1.52. The auditor's own transfer-matrix model agrees with ours to 1e-11 dB.
+  1 kHz), 0.034 mm of 1.52. The auditor's own transfer-matrix model agrees with ours to 2e-11 dB.
 - Round horns and radiators (`os_lem.round_horn`): free-standing or in an infinite
   baffle, 20 Hz to 30 kHz, throat impedance and polar response. Checked against a
   vibrating cap on a sphere, a baffled piston, and power balance. NGSolve based.
