@@ -10,41 +10,36 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 0 (review of 2026-12-29, with two outside audits).
+Tasks merged since the last review: 1 (half-wave waveguides, with the stuffing refusal).
+Version tag `v0.1.0`: when 4b, 4c and 4d are merged and reviewed.
 
-**Open decisions for Vladimir** (none blocks task 4):
-- `ts_classic` mass: take 8/3 rho a^3 off the Fs mass, once and whatever the enclosure, and accept a
-  known `Mmd` instead (recommended); or refuse `ts_classic` without `Mmd`; or keep. That load is an
-  unbaffled disc's, and it is what the fs in both AKABAK scripts holds (POC2 and POC3, within 0.2 %).
-  Never the load of the installed radiators: then Fs would not move with the box.
-- Phase of exported SPL: time of flight everywhere, and one stated reference distance that can be
-  taken off a whole export to compare with AKABAK (recommended, also by the audit; exported curves
-  can then be added); or no time of flight anywhere, which loses the path between two sources.
-- `tractrix` 1D profile: rename to `stretched_tractrix` (recommended) or build the real one.
-- Version tag `v0.1.0`: after tasks 4, 4b and 4c (recommended, also by the audit), or now.
-
-**4. Waveguides without the half-wave singularity.** [Opus, medium effort] `solve.py` condenses
-each line to a two-port with coth and csch. Use pressures and flows as unknowns, or keep the inner
-nodes in the coupled system with segments below a quarter wave (inner nodes alone stay singular
-when one segment is a half wave long). Keep inner pressures for line profiles. Done when: at
-kL = n pi and close to it, with 1, 2, 8 and 64 segments and several complex loads, Zin equals the
-load, end pressures and flows change sign for odd n, profiles match the exact standing wave,
-and references are unchanged. No added damping, no skipped frequency.
-
-**4b. One phase for every pressure.** [Opus, medium effort] *Needs the decision above.* Done when:
+**4b. One phase for every pressure.** [Opus, medium effort] Time of flight in every pressure, from
+radiators and round horns alike. An export can take off one stated distance, the same for the whole
+bundle, never one per source: with 1 m, POC3 must still agree with AKABAK's phase. Done when:
 adding exported curves gives `spl_sum`, a silent source changes nothing, a delay is a pure delay
 in phase and group delay, and `summary.json` states reference distance, RMS and geometry.
 
-**4c. The driver's moving mass, and an exact closed box.** [Opus, medium effort] *Needs the decision
-above.* Closed-form closed box as a test in absolute values: impedance, excursion, SPL, phase and Q.
-POC2 and POC3 also get limits on the largest difference and on resonance frequency.
-Rename `tractrix` in a pull request of its own.
+**4c. The driver's moving mass, and an exact closed box.** [Opus, medium effort]
+- `ts_classic`: Bl and Rms from the total mass 1/((2 pi Fs)^2 Cms), as Fs, Qes and Qms were measured
+  with the air on. In the equation of motion the bare mass, 8/3 rho a^3 less, once and whatever the
+  enclosure. A given `Mmd` is used instead. Refuse a bare mass <= 0.
+- State the assumption: Fs measured in free air without a baffle. In a large baffle the air is twice
+  that. POC2 and POC3 agree within 0.02 %, but both hold Hornresp's own conversion of Mmd into fs:
+  that shows Hornresp's convention, not how a manufacturer measured. Never use the installed radiators.
+- `em_explicit`: accept `Mmd` (bare), and let `Mms` mean what data sheets mean, with the same air
+  taken off. POC2, POC3 and the examples move to `Mmd`, so their results do not change.
+- Closed-form closed box as a test in absolute values: impedance, excursion, SPL, phase and Q.
+  POC2 and POC3 also get limits on the largest difference and on resonance frequency.
+
+**4d. Rename `tractrix` to `stretched_tractrix`.** [Sonnet, low effort] The old name is refused with an
+error that gives the new one, not accepted as an alias: a real tractrix may take the name later, and
+old models would then change without a sign. The real one is a task of its own, when wanted.
 
 **5. Studio, smallest useful version.** [Sonnet, medium effort] Move only what works from os-lem-studio
 (`backend/`, `frontend/`): choose or draw a round horn, enter a driver, see SPL,
-impedance and polar map. Use `write_bundle`, `read_response` and `read_outline_stl/csv`. First
-refuse stuffing below f/resistivity = 0.0008, where it gives out power; between that and 0.01 keep
-the warning, or stuffed bass lines are shut out. *Needs Vladimir: ten minutes of trying it.*
+impedance and polar map. Use `write_bundle`, `read_response` and `read_outline_stl/csv`. First let
+`ResponseData` know whether it holds dB SPL or ohms, and let `write_bundle` leave nothing behind on
+a disk error. Show `result.warnings` where they are seen. *Needs Vladimir: ten minutes of trying it.*
 
 **6. Optimiser for round horns.** [Sonnet, medium effort] Move `adaptive.py` and `workshop.py` from os-lem-opt.
 Goal function: smooth directivity and impedance. *Needs Vladimir: what "good" means.*

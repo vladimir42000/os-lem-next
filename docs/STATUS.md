@@ -2,7 +2,12 @@
 
 ## Works
 - General LEM and 1D waveguide networks: volumes, ducts, waveguides, radiators, one driver.
-- Profiles: conical, exponential, tractrix. Experimental stuffing (Miki model).
+- Profiles: conical, exponential, tractrix.
+- 1D lines at, and 1e-15 to 0.3 beside, 1 to 65 half waves, with 1, 2, 8 and 64 segments and five
+  loads: impedance, end values and profiles within 1e-9 of the closed form. The condition number is
+  the same at a half wave as beside it. 1000 Np of loss is no problem either.
+- Experimental stuffing (Miki model): a uniform stuffed line agrees with the closed form. Refused
+  where the material would give out power, checked on its own equations at every frequency solved.
 - Horn shapes (`os_lem.profiles`): hyperbolic (Salmon), Le Cleac'h, OS-SE, R-OSSE, written
   in YAML as `profile: {shape: ...}` for `round_horn` and `waveguide_1d`
   (`examples/r_osse_horn.yaml`). `outside: {thickness: 5 mm}` closes a free-standing horn.
@@ -31,8 +36,8 @@
 - Files (`os_lem.files`): reads FRD, ZMA and REW or AKABAK text exports (tab, space, comma or
   semicolon; decimal point or comma). Refuses what does not fit one format throughout; of 60,000
   random files none was misread. `pressure_rms_pa` converts dB SPL, `impedance_ohm` ohms. Written
-  FRD and ZMA read back exactly. `write_bundle(result, folder)`, all files or none: SPL as FRD,
-  input impedance as ZMA, the rest as CSV (RMS), and `summary.json` with the model.
+  FRD and ZMA read back exactly. `write_bundle(result, folder)`: SPL as FRD, input impedance as
+  ZMA, the rest as CSV (RMS), and `summary.json` with the model.
   `result.pressure_rms_pa(id)` gives the complex pressure behind an SPL curve.
   POC3 exported SPL against AKABAK's: phase median difference 0.2 degrees up to 5 kHz.
 - Phase of pressure: a radiator's SPL has no time of flight to the microphone (AKABAK exports
@@ -76,21 +81,20 @@
 ## Known limits
 - `ts_classic` takes the moving mass from Fs and Vas, which includes the air the driver was
   measured in, and radiators then add air again: the resonance comes out low (7.9 % in
-  `free_air.yaml`). Give `em_explicit` the bare mass (Mmd). Waiting for a decision.
-- A 1D line at an exact half wave (343.2 Hz for 0.5 m) is singular: with one segment an error
-  is raised, with several the result is silently off (3 % in impedance seen). 1e-9 away in
-  relative frequency it is exact. To be repaired (plan).
-- `radiation_space` scales the observed pressure only, not the load on the source.
-- Radiators load the network separately: no mutual radiation impedance between, say, a port
-  and a cone close together.
+  `free_air.yaml`). `em_explicit` adds the air to its `Mms` too, although a data sheet's Mms holds
+  it already: give it the bare mass (Mmd). To be repaired (plan).
+- `radiation_space` scales the observed pressure only, not the load on the source. Radiators have no
+  mutual radiation impedance (say, a port close to a cone).
 - `duct` is a lumped mass without end corrections, for k*L well below 1; else use `waveguide_1d`.
-- Stuffing outside 0.01 <= f/resistivity <= 1 is only warned about. Below 0.0008 (4 Hz at
-  5000 Pa s/m2, 40 Hz at 50,000) the material gives out power.
+- Stuffing outside 0.01 <= f/resistivity <= 1 is extrapolated, with a warning. Absorbing power does
+  not make it right. It is refused below about 0.0008 (4 Hz at 5000 Pa s/m2, 40 Hz at 50,000); the
+  last digit of the published constants moves that limit by 5 %, another printed form by 30 %.
+- `write_bundle` writes nothing if a value is bad, but a disk error half way leaves files behind.
+  `ResponseData` does not know its unit: the caller picks `pressure_rms_pa` or `impedance_ohm`.
 - Group delay is wrong without any sign if the phase turns more than 180 degrees between two
   frequencies (at 1 m flight time: steps over 171 Hz), and meaningless at a pressure null.
 - OS-SE with n <= 1 and s > 0, or with k = 0, does not keep the stated throat angle.
-- The measured-horn comparison is of level relative to on-axis: it cannot see an error in
-  absolute level, phase or load that is the same at all angles.
+- The measured-horn comparison is relative to on-axis: blind to an error common to all angles.
 - The STL roundness check allows 1 % of the widest radius, whatever the frequency.
 - Excursion and cone velocity are 180 degrees from AKABAK's in phase (POC3, whole band): the
   opposite direction counts as positive. Magnitudes are not affected.
@@ -99,31 +103,32 @@
   throat, the horn axis through the origin. Flange holes on the cut are refused. Behind the driver
   the outline is closed by our own shape (5 mm deep). Not tried on a CAD program's export.
 - On-axis SPL differs from AKABAK by 2-3 dB on average above 5 kHz.
-- 1D waveguides assume plane waves, so they are not valid when the horn is wide
-  compared with the wavelength. Use the round-horn solver there.
-- The round-horn solver has a flat piston at the throat, rigid walls and lossless air.
-  Chambers are lumped: no cavity modes, no phase plug, so a real compression driver
-  will depart from the model at high frequency.
+- 1D waveguides assume plane waves: use the round-horn solver for a horn wide against the wavelength.
+- The round-horn solver has a flat piston at the throat, rigid walls and lossless air. Chambers are
+  lumped: no cavity modes or phase plug, so real compression drivers will depart from it high up.
 - Pipe-end radiators are a fit up to ka = 3.83 and extrapolated above. Their impedance is off
   by 1 % (flanged) and 3 % (unflanged) at ka = 1, 4 % and 8 % at ka = 2, 9 % and 15 % at 3.5.
 - The round-horn solver puts a sharp-edged pipe end's reactance 1 % low at low ka (less with `order`).
-- Le Cleac'h has no published closed formula. Ours is the exact equidistant-wavefront
-  construction; it has not been compared point by point with Hornresp or his spreadsheet.
+- Le Cleac'h has no published closed formula. Ours is the exact equidistant-wavefront construction,
+  not compared point by point with Hornresp or his spreadsheet.
 - The OS-SE and R-OSSE formulas were read from a text extraction of the author's PDFs;
   square-root extents were restored by hand. The R-OSSE sample size agrees; OS-SE has no
   published size to check.
-- A horn whose wall turns back in z has no 1D model (the R-OSSE sample). Le Cleac'h does,
-  because its area is defined on the wavefronts.
+- A horn whose wall turns back in z has no 1D model, except Le Cleac'h (area on the wavefronts).
 - The `tractrix` 1D profile is a tractrix stretched to fit given ends, against the naming
-  rule in CLAUDE.md. Waiting for a decision.
-- Only the directivity of one round horn has been compared with a measurement. Absolute SPL,
-  impedance and excursion have not, nor has any box or bass system.
+  rule in CLAUDE.md. To be renamed (plan).
+- Only one round horn's directivity has been compared with a measurement: no absolute SPL, impedance
+  or excursion, and no box or bass system.
 - Our throat impedance of the ST260 differs from the designer's plot: at low frequency our reactance
   is about 15 % higher, and resistance reaches rho*c/S at 3.0 instead of 3.9 kHz. A hand calculation
   with curved wavefronts gives 25.1 mm of acoustic mass length, we get 24.8, his plot 21.5.
   His definition is not stated; open.
 
 ## Decisions
+- 2026-12-29 Left to Claude by Vladimir, after an outside audit: driver mass, phase, tractrix name and
+  tag as written in the plan. The audit's figures were recomputed and hold.
+- 2026-12-29 1D lines are solved with the waves sent into both ends as unknowns, not end pressures.
+  Reference cases and examples moved by less than 1e-9.
 - 2026-12-29 `mouth_directivity_only` is refused, as two outside audits advised: it put the piston
   factor for 90 degrees on the axis (-4.8 dB at ka = 2). `raw` is the exact on-axis far field.
 - 2026-12-29 Review: POC3's model had the mass AKABAK derives from fs (0.87 g, air included)
@@ -131,19 +136,13 @@
 - 2026-12-28 Partial restart from os-lem `322dae6`; the four old repositories stay as archive.
 - 2026-12-28 `conical` means linear radius. In os-lem since April 2026 it was linear
   area, which put POC3 bass SPL 1.46 dB from AKABAK on average instead of 0.23 dB.
-- 2026-12-28 `lecleach`, `hyperbolic` and `parabolic` removed: the formulas did not
-  describe those horns, and their "AKABAK" references were surrogates.
+- 2026-12-28 `lecleach`, `hyperbolic` and `parabolic` removed: wrong formulas, surrogate references.
 - 2026-12-28 Excursion is exposed as RMS and as peak. AKABAK and Hornresp plot peak.
-- 2026-12-29 Round horns use high-order FEM with an absorbing layer (NGSolve, LGPL).
-  The baffled horn FEM of ausolveris converges to the same values but needs a much
-  finer mesh: at 25 kHz it was still 0.2 dB off with 1600 x 192 cells.
-- 2026-12-29 Field solutions are kept in memory per outline and frequency, so changing the
-  driver costs no new field solution: 200 frequencies take 23 s first, then 2 s (2 cores).
-- 2026-12-29 Pipe-end radiators corrected. Results of older models that use them change: in
-  `offset_line_minimal.yaml` total SPL by up to 8 dB at line resonances below 1 kHz (0.5 dB
-  on average; they were damped too much), in `vented_box.yaml` by 0.015 dB. POC2 and POC3
-  are unchanged.
-- 2026-12-29 The horn measured on the mtg-designs.com page "ATH ST260" is the ST260W, the wider
-  version of the same diameter. The ST260 misses the data by 2.3 dB RMS and cannot reproduce the
-  page's photo (best camera fit 10 pixels off); the ST260W gives 0.5 dB and 0.5 pixel. The page's
-  owner has not confirmed it. We compare with the ST260W, from the designer's published formula.
+- 2026-12-29 Round horns use high-order FEM with an absorbing layer (NGSolve, LGPL). The FEM of
+  ausolveris converges to the same values, but was still 0.2 dB off at 25 kHz with 1600 x 192 cells.
+- 2026-12-29 Field solutions are kept in memory: 200 frequencies take 23 s first, then 2 s (2 cores).
+- 2026-12-29 Pipe-end radiators corrected. `offset_line_minimal.yaml` changed by up to 8 dB at line
+  resonances (0.5 dB on average), `vented_box.yaml` by 0.015 dB, POC2 and POC3 not at all.
+- 2026-12-29 The horn measured on the mtg-designs.com page "ATH ST260" is the ST260W, by our finding,
+  not confirmed by the page's owner. The ST260 misses the data by 2.3 dB RMS and the page's photo by
+  10 pixels, the ST260W by 0.5 dB and 0.5 pixel. We use the designer's published ST260W formula.
