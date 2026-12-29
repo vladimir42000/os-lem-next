@@ -12,9 +12,10 @@ This repository is the project's memory. Whatever is not written here is lost.
 3. Do one task from the plan, on a branch from the latest `main`. Touch only what it needs.
 4. Run the full tests. Check the result against something independent, not only our own code.
 5. In the same branch, update `STATUS.md` (what works, limits, decisions) and `PLAN.md`
-   (remove the finished task, correct the ones it changed).
+   (remove the finished task, correct the ones it changed, count it for the next review).
 6. Push the branch and report to Vladimir in ten lines at most: the pull request link, what
-   works now with numbers, what is wrong or uncertain, what is needed from him, what is next.
+   works now with numbers, what is wrong or uncertain, what is needed from him. Last line:
+   "Next chat: <task or review>, <model>, <effort>".
 
 "Review" instead of a task: read the plan, the status and the changes since the last version
 tag; look for wrong physics, weak tests and drift from the goal; reorder the plan; no features.
