@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from os_lem import profiles, read_outline_stl, read_response, run_simulation, write_bundle, write_frd
-from os_lem.constants import C0
+from os_lem.constants import C0, RHO0
+from os_lem.errors import ValidationError
 
 from test_outlines import WALL, _netgen_stl
 
@@ -118,3 +119,28 @@ def test_stl_that_is_round_on_the_two_sections_only_is_refused(tmp_path):
 def test_r_osse_that_starts_backwards_is_refused():
     with pytest.raises(ValueError, match="backwards"):
         profiles.r_osse(0.13, 0.0127, 39, 7.5, k=1.8, r=0.0, m=0.0, b=0.0, q=3.7)
+
+
+def test_the_90_degree_piston_factor_is_no_longer_offered_on_axis():
+    """The exact on-axis pressure of a baffled piston far away has no factor: at ka = 2
+    ``raw`` agrees with it, and 2 J1(ka)/ka would be 4.8 dB too low."""
+    distance = 100.0
+    area = 15e-4
+    radius = np.sqrt(area / np.pi)
+    f = 2.0 * C0 / (2 * np.pi * radius)
+    spl = {"id": "s", "type": "spl", "target": "a", "distance": distance, "observable_contract": "raw"}
+    flow = {"id": "u", "type": "element_particle_velocity", "target": "a"}
+    result = run_simulation(_model([spl, flow]), [f])
+    k = 2 * np.pi * f / C0
+    exact = RHO0 * C0 * abs(1 - np.exp(-1j * k * (np.hypot(distance, radius) - distance)))
+    np.testing.assert_allclose(abs(result.pressure_rms_pa("s")), exact * abs(result.series["u"]), rtol=1e-5)
+
+    wrong = "mouth_directivity_only"
+    total = {"id": "s", "type": "spl_sum", "terms": [{"target": "a"}]}
+    for observation in (
+        {**spl, "observable_contract": wrong},
+        {**total, "observable_contract": wrong},
+        {**total, "terms": [{"target": "a", "observable_contract": wrong}]},
+    ):
+        with pytest.raises(ValidationError, match="removed.*90 degrees.*raw"):
+            run_simulation(_model([observation]), [f])
