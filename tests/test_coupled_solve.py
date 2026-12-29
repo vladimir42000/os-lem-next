@@ -131,7 +131,7 @@ def test_solve_frequency_point_supports_minimal_waveguide_model() -> None:
     assert solved.frequency_hz == 100.0
     assert solved.node_order == ("front", "rear", "port")
     assert solved.pressures.shape == (3,)
-    assert solved.solution_vector.shape == (5,)
+    assert solved.solution_vector.shape == (7,)  # two more: the waves in the waveguide
     assert np.all(np.isfinite(solved.pressures.real))
     assert np.all(np.isfinite(solved.pressures.imag))
     assert np.isfinite(solved.coil_current.real)

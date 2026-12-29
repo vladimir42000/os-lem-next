@@ -17,6 +17,7 @@ from .assemble import (
     AssembledSystem,
 )
 from .constants import C0, P_REF, RHO0
+from .errors import ValidationError
 from .elements.duct import duct_admittance
 from .elements.radiator import (
     default_radiation_space_for_model,
@@ -28,9 +29,7 @@ from .elements.volume import volume_admittance
 from .elements.waveguide_1d import (
     area_at_position,
     propagation_and_impedance,
-    segment_endpoint_positions,
     segment_midpoint_areas,
-    uniform_segment_admittance,
 )
 from .model import (
     DuctElement,
@@ -44,11 +43,17 @@ from .model import (
 
 @dataclass(slots=True, frozen=True)
 class AcousticMatrixBuild:
-    """Acoustic nodal matrix for one frequency."""
+    """Acoustic equations for one frequency.
+
+    Unknowns: the node pressures, then for each waveguide the two waves sent into
+    its ends. Rows: the flow balance of each node, then for each waveguide the
+    pressure at node_a and at node_b.
+    """
 
     frequency_hz: float
     omega_rad_s: float
-    Yaa: np.ndarray
+    matrix: np.ndarray
+    waveguide_responses: Mapping[str, np.ndarray]  # see _waveguide_wave_response
 
 
 @dataclass(slots=True, frozen=True)
@@ -60,6 +65,7 @@ class CoupledSystemBuild:
     A: np.ndarray
     b: np.ndarray
     acoustic_matrix: np.ndarray
+    waveguide_responses: Mapping[str, np.ndarray]
 
 
 @dataclass(slots=True, frozen=True)
@@ -116,6 +122,8 @@ class SolvedFrequencyPoint:
     cone_displacement: complex
     waveguide_endpoint_flow: Mapping[str, WaveguideEndpointFlowPoint]
     waveguide_endpoint_velocity: Mapping[str, WaveguideEndpointVelocityPoint]
+    # Per waveguide, shape (segments + 1, 2): pressure and flow towards node_b at each segment boundary.
+    waveguide_states: Mapping[str, np.ndarray]
     solution_vector: np.ndarray
 
 
@@ -141,22 +149,8 @@ class SolvedFrequencySweep:
         return self.source_voltage_rms / self.coil_current
 
 
-def _solve_tridiagonal(matrix, rhs):
-    """Pivoted O(n) banded solve for the internal chain, without dense LU."""
-    n = len(matrix)
-    bands = np.zeros((3, n), dtype=complex)
-    bands[0, 1:] = np.diag(matrix, 1)
-    bands[1] = np.diag(matrix)
-    bands[2, :-1] = np.diag(matrix, -1)
-    return solve_banded((1, 1), bands, rhs, check_finite=False)
-
-
-def _waveguide_full_admittance_matrix(
-    omega: float,
-    payload: Waveguide1DElement,
-) -> np.ndarray:
-    """Return the segmented full nodal admittance of one waveguide_1d."""
-
+def _waveguide_segments(omega: float, payload: Waveguide1DElement) -> tuple[complex, np.ndarray]:
+    """Propagation constant, and characteristic impedance of each segment."""
     areas = segment_midpoint_areas(
         payload.length_m,
         payload.area_start_m2,
@@ -164,104 +158,54 @@ def _waveguide_full_admittance_matrix(
         payload.segments,
         profile=payload.profile,
     )
-    dx = payload.length_m / payload.segments
-
-    n_nodes = payload.segments + 1
-    Y_full = np.zeros((n_nodes, n_nodes), dtype=np.complex128)
-
-    gamma, zc = propagation_and_impedance(omega, areas, float(payload.loss or 0), payload.flow_resistivity)
-    sh = np.sinh(gamma * dx)
-    if abs(sh) < 1e-15:
-        raise ZeroDivisionError("sinh(gamma*L) too small for stable segment evaluation")
-    diagonal = np.cosh(gamma * dx) / (zc * sh)
-    off = -1 / (zc * sh)
-    indices = np.arange(payload.segments)
-    Y_full[indices, indices] += diagonal
-    Y_full[indices + 1, indices + 1] += diagonal
-    Y_full[indices, indices + 1] = off
-    Y_full[indices + 1, indices] = off
-
-    return Y_full
-
-
-def _waveguide_equivalent_admittance_matrix(
-    omega: float,
-    payload: Waveguide1DElement,
-) -> np.ndarray:
-    """Return the reduced 2x2 nodal admittance of a segmented waveguide_1d."""
-
-    Y_full = _waveguide_full_admittance_matrix(omega, payload)
-    n_nodes = payload.segments + 1
-
-    if n_nodes == 2:
-        return Y_full
-
-    end_idx = np.array([0, n_nodes - 1], dtype=int)
-    internal_idx = np.arange(1, n_nodes - 1, dtype=int)
-
-    Y_ee = Y_full[np.ix_(end_idx, end_idx)]
-    Y_ei = Y_full[np.ix_(end_idx, internal_idx)]
-    Y_ie = Y_full[np.ix_(internal_idx, end_idx)]
-    Y_ii = Y_full[np.ix_(internal_idx, internal_idx)]
-
-    return Y_ee - Y_ei @ _solve_tridiagonal(Y_ii, Y_ie)
-
-
-def _waveguide_internal_nodal_pressures(
-    omega: float,
-    payload: Waveguide1DElement,
-    pressure_a: complex,
-    pressure_b: complex,
-) -> np.ndarray:
-    """Recover all segmented nodal pressures from the endpoint pressures."""
-
-    nodal_pressures = np.empty(payload.segments + 1, dtype=np.complex128)
-    nodal_pressures[0] = pressure_a
-    nodal_pressures[-1] = pressure_b
-
-    if payload.segments == 1:
-        return nodal_pressures
-
-    Y_full = _waveguide_full_admittance_matrix(omega, payload)
-    end_idx = np.array([0, payload.segments], dtype=int)
-    internal_idx = np.arange(1, payload.segments, dtype=int)
-
-    Y_ie = Y_full[np.ix_(internal_idx, end_idx)]
-    Y_ii = Y_full[np.ix_(internal_idx, internal_idx)]
-    end_pressures = np.array([pressure_a, pressure_b], dtype=np.complex128)
-    nodal_pressures[1:-1] = -_solve_tridiagonal(Y_ii, Y_ie @ end_pressures)
-    return nodal_pressures
-
-
-
-
-def _waveguide_segment_left_flows(
-    omega: float,
-    payload: Waveguide1DElement,
-    nodal_pressures: np.ndarray,
-) -> np.ndarray:
-    """Return the +x-directed left-endpoint flow of each waveguide segment."""
-
-    areas = segment_midpoint_areas(
-        payload.length_m,
-        payload.area_start_m2,
-        payload.area_end_m2,
-        payload.segments,
-        profile=payload.profile,
-    )
-    dx = payload.length_m / payload.segments
-    left_flows = np.empty(payload.segments, dtype=np.complex128)
-
-    for seg_idx, area_m2 in enumerate(areas):
-        Y_seg = uniform_segment_admittance(omega, dx, float(area_m2), loss_np_per_m=float(payload.loss or 0.0), flow_resistivity=payload.flow_resistivity)
-        p_seg = np.array(
-            [nodal_pressures[seg_idx], nodal_pressures[seg_idx + 1]],
-            dtype=np.complex128,
+    gamma, zc = propagation_and_impedance(omega, areas, float(payload.loss or 0.0), payload.flow_resistivity)
+    # Per metre a line absorbs Re(gamma Zc) |flow|^2 + Re(gamma / Zc) |pressure|^2. The stuffing
+    # law is a fit to measurements; extended to very low frequencies it makes this negative.
+    if np.any((gamma * zc).real < 0) or np.any((gamma / zc).real < 0):
+        raise ValidationError(
+            f"waveguide_1d {payload.id!r}: at {omega / (2 * np.pi):.6g} Hz the stuffing model gives out power instead "
+            f"of absorbing it. With flow_resistivity {payload.flow_resistivity:g} Pa s/m2 and no other loss it can be "
+            f"used from about {8.06e-4 * payload.flow_resistivity:.3g} Hz up: raise the lowest frequency or lower "
+            "the resistivity."
         )
-        q_seg = Y_seg @ p_seg
-        left_flows[seg_idx] = q_seg[0]
+    return gamma, zc
 
-    return left_flows
+
+def _waveguide_wave_response(omega: float, payload: Waveguide1DElement) -> np.ndarray:
+    """Pressure and flow along a waveguide for a wave of 1 Pa sent into either end.
+
+    Shape (segments + 1, 2, 2): segment boundary; pressure (Pa) or flow towards
+    node_b (m3/s); wave sent in at node_a or at node_b. Any state of the line is
+    a sum of the two.
+
+    End pressures do not determine a line that is a half wave long, so its
+    admittance is infinite there. The waves sent in always do. Within a segment
+    p + Zc q travels towards node_b and p - Zc q towards node_a; each is multiplied
+    by exp(-gamma dx) on its way. No division, and no growing exponential.
+    """
+    n = payload.segments
+    gamma, zc = _waveguide_segments(omega, payload)
+    travel = np.exp(-gamma * payload.length_m / n)
+    # The unknowns alternate: pressure, and flow times this impedance.
+    scale = abs(zc[0])
+    z = zc / scale
+
+    # Banded storage: bands[2 + row - column, column].
+    bands = np.zeros((5, 2 * n + 2), dtype=np.complex128)
+    p, q = np.arange(0, 2 * n, 2), np.arange(1, 2 * n, 2)
+    # p + Zc q at the end of a segment is what entered it, times travel.
+    bands[3, p], bands[2, q], bands[1, p + 2], bands[0, q + 2] = travel, travel * z, -1.0, -z
+    # p - Zc q likewise, in the other direction.
+    bands[4, p], bands[3, q], bands[2, p + 2], bands[1, q + 2] = 1.0, -z, -travel, travel * z
+    # The waves sent in, measured against the real impedances |Zc| of the end segments.
+    bands[2, 0], bands[1, 1] = 1.0, 1.0
+    bands[3, 2 * n], bands[2, 2 * n + 1] = 1.0, -abs(z[-1])
+    sent = np.zeros((2 * n + 2, 2))
+    sent[0, 0] = sent[-1, 1] = 1.0
+
+    states = solve_banded((2, 2), bands, sent, check_finite=False).reshape(n + 1, 2, 2)
+    states[:, 1] /= scale
+    return states
 
 
 def _waveguide_sample_profile_quantity(
@@ -279,85 +223,45 @@ def _waveguide_sample_profile_quantity(
     if quantity not in {"pressure", "volume_velocity", "particle_velocity"}:
         raise ValueError(f"unsupported waveguide line profile quantity {quantity!r}")
 
-    element = _find_waveguide_element(system, waveguide_id)
-    payload = element.payload
+    payload = _find_waveguide_element(system, waveguide_id).payload
     assert isinstance(payload, Waveguide1DElement)
-    assert element.node_b is not None
 
-    pressure_a = complex(point.pressures[element.node_a])
-    pressure_b = complex(point.pressures[element.node_b])
-    nodal_pressures = _waveguide_internal_nodal_pressures(
-        point.omega_rad_s,
-        payload,
-        pressure_a,
-        pressure_b,
-    )
-
-    segment_positions = segment_endpoint_positions(payload.length_m, payload.segments)
-    segment_areas = segment_midpoint_areas(
-        payload.length_m,
-        payload.area_start_m2,
-        payload.area_end_m2,
-        payload.segments,
-        profile=payload.profile,
-    )
+    pressure, flow = point.waveguide_states[waveguide_id].T
+    gamma, zc = _waveguide_segments(point.omega_rad_s, payload)
     dx = payload.length_m / payload.segments
-
     x_m = np.linspace(0.0, payload.length_m, points, dtype=float)
-    values = np.empty(points, dtype=np.complex128)
+    left = np.minimum((x_m / dx).astype(int), payload.segments - 1)
+    from_left = x_m - left * dx
+    z = zc[left]
+    towards_b = 0.5 * (pressure[left] + z * flow[left]) * np.exp(-gamma * from_left)
+    towards_a = 0.5 * (pressure[left + 1] - z * flow[left + 1]) * np.exp(-gamma * (dx - from_left))
 
-    gamma, _ = propagation_and_impedance(point.omega_rad_s, 1.0, float(payload.loss or 0), payload.flow_resistivity)
-    gamma_dx = gamma * dx
-    sinh_gamma_dx = np.sinh(gamma_dx)
-
-    for idx, x_sample in enumerate(x_m):
-        if np.isclose(x_sample, payload.length_m):
-            seg_idx = payload.segments - 1
-            x_local = dx
-        else:
-            seg_idx = int(np.searchsorted(segment_positions, x_sample, side="right") - 1)
-            seg_idx = max(0, min(seg_idx, payload.segments - 1))
-            x_local = x_sample - segment_positions[seg_idx]
-
-        p_left = complex(nodal_pressures[seg_idx])
-        p_right = complex(nodal_pressures[seg_idx + 1])
-        _, zc_a = propagation_and_impedance(point.omega_rad_s, float(segment_areas[seg_idx]), float(payload.loss or 0), payload.flow_resistivity)
-        left_weight = np.sinh(gamma * (dx - x_local)) / sinh_gamma_dx
-        right_weight = np.sinh(gamma * x_local) / sinh_gamma_dx
-        pressure = left_weight * p_left + right_weight * p_right
-        volume_velocity = -(
-            1.0 / (zc_a * sinh_gamma_dx)
-        ) * (
-            -p_left * np.cosh(gamma * (dx - x_local))
-            + p_right * np.cosh(gamma * x_local)
+    if quantity == "pressure":
+        values = towards_b + towards_a
+    else:
+        values = (towards_b - towards_a) / z
+    if quantity == "particle_velocity":
+        values = values / np.array(
+            [
+                area_at_position(
+                    payload.length_m, payload.area_start_m2, payload.area_end_m2, float(x), payload.profile
+                )
+                for x in x_m
+            ]
         )
-
-        if quantity == "pressure":
-            values[idx] = pressure
-        elif quantity == "volume_velocity":
-            values[idx] = volume_velocity
-        else:
-            local_area_m2 = area_at_position(
-                payload.length_m,
-                payload.area_start_m2,
-                payload.area_end_m2,
-                x_sample,
-                payload.profile,
-            )
-            values[idx] = volume_velocity / local_area_m2
 
     return WaveguideLineProfile(quantity=quantity, x_m=x_m, values=values)
 
 
 def build_acoustic_matrix(system: AssembledSystem, frequency_hz: float) -> AcousticMatrixBuild:
-    """Build the acoustic nodal admittance matrix for one frequency.
+    """Build the acoustic equations for one frequency.
 
     Supported stamps:
     - volume: shunt admittance to reference
     - radiator: shunt admittance to reference
     - round_horn: shunt admittance to reference, from the field solver
     - duct: branch admittance between two acoustic nodes
-    - waveguide_1d: reduced 2-port branch admittance between two acoustic nodes
+    - waveguide_1d: two unknown waves, which give flow and pressure at both nodes
     """
 
     if frequency_hz <= 0.0:
@@ -365,7 +269,10 @@ def build_acoustic_matrix(system: AssembledSystem, frequency_hz: float) -> Acous
 
     omega = 2.0 * np.pi * frequency_hz
     n = len(system.node_order)
-    Yaa = np.zeros((n, n), dtype=np.complex128)
+    size = n + 2 * sum(element.kind == "waveguide_1d" for element in system.branch_elements)
+    matrix = np.zeros((size, size), dtype=np.complex128)
+    Yaa = matrix[:n, :n]
+    waveguide_responses: dict[str, np.ndarray] = {}
 
     for element in system.shunt_elements:
         if element.kind == "volume":
@@ -408,12 +315,16 @@ def build_acoustic_matrix(system: AssembledSystem, frequency_hz: float) -> Acous
         elif element.kind == "waveguide_1d":
             payload = element.payload
             assert isinstance(payload, Waveguide1DElement)
-            Y_branch = _waveguide_equivalent_admittance_matrix(omega, payload)
-
-            Yaa[i, i] += Y_branch[0, 0]
-            Yaa[i, j] += Y_branch[0, 1]
-            Yaa[j, i] += Y_branch[1, 0]
-            Yaa[j, j] += Y_branch[1, 1]
+            response = _waveguide_wave_response(omega, payload)
+            wave = n + 2 * len(waveguide_responses)
+            waves = slice(wave, wave + 2)
+            matrix[i, waves] += response[0, 1]
+            matrix[j, waves] -= response[-1, 1]
+            matrix[wave, waves] = response[0, 0]
+            matrix[wave, i] = -1.0
+            matrix[wave + 1, waves] = response[-1, 0]
+            matrix[wave + 1, j] = -1.0
+            waveguide_responses[element.id] = response
 
         else:
             raise RuntimeError(f"unsupported branch element kind {element.kind!r}")
@@ -421,7 +332,8 @@ def build_acoustic_matrix(system: AssembledSystem, frequency_hz: float) -> Acous
     return AcousticMatrixBuild(
         frequency_hz=frequency_hz,
         omega_rad_s=omega,
-        Yaa=Yaa,
+        matrix=matrix,
+        waveguide_responses=waveguide_responses,
     )
 
 
@@ -443,10 +355,11 @@ def build_coupled_system(
     """Build the first coupled electromechano-acoustic linear system.
 
     Unknown vector ordering:
-        [p_0, p_1, ..., p_(N-1), i_vc, u_cone]
+        [p_0, p_1, ..., p_(N-1), waves, i_vc, u_cone]
 
     where:
     - p_k are acoustic node pressures
+    - waves are two per waveguide_1d (see AcousticMatrixBuild)
     - i_vc is voice-coil current
     - u_cone is cone velocity
 
@@ -455,15 +368,14 @@ def build_coupled_system(
 
     acoustic = build_acoustic_matrix(system, frequency_hz)
     omega = acoustic.omega_rad_s
-    Yaa = acoustic.Yaa
-    n = Yaa.shape[0]
+    n = acoustic.matrix.shape[0]
 
     driver = model.driver
     A = np.zeros((n + 2, n + 2), dtype=np.complex128)
     b = np.zeros(n + 2, dtype=np.complex128)
 
     # Acoustic block.
-    A[:n, :n] = Yaa
+    A[:n, :n] = acoustic.matrix
 
     # Cone velocity coupling into acoustic nodes.
     #
@@ -472,7 +384,7 @@ def build_coupled_system(
     # - positive cone velocity injects -Sd volume velocity into the rear node
     #
     # With acoustic equations written as A x = b, this becomes:
-    #   Yaa p + c*u = 0
+    #   (flow out of the node) + c*u = 0
     # where c has:
     #   c_front = -Sd
     #   c_rear  = +Sd
@@ -502,45 +414,9 @@ def build_coupled_system(
         omega_rad_s=omega,
         A=A,
         b=b,
-        acoustic_matrix=Yaa.copy(),
+        acoustic_matrix=acoustic.matrix,
+        waveguide_responses=acoustic.waveguide_responses,
     )
-
-
-def _waveguide_endpoint_flows_for_pressures(
-    system: AssembledSystem,
-    omega: float,
-    pressures: np.ndarray,
-) -> dict[str, WaveguideEndpointFlowPoint]:
-    """Return endpoint flows for assembled waveguide branches.
-
-    The sign/orientation follows the reduced branch two-port relation
-    q = Y_branch @ [p(node_a), p(node_b)]^T, with port 0 mapped to node_a
-    and port 1 mapped to node_b.
-    """
-
-    endpoint_flows: dict[str, WaveguideEndpointFlowPoint] = {}
-
-    for element in system.branch_elements:
-        if element.kind != "waveguide_1d":
-            continue
-
-        payload = element.payload
-        assert isinstance(payload, Waveguide1DElement)
-        assert element.node_b is not None
-
-        endpoint_pressures = np.array(
-            [pressures[element.node_a], pressures[element.node_b]],
-            dtype=np.complex128,
-        )
-        Y_branch = _waveguide_equivalent_admittance_matrix(omega, payload)
-        endpoint_flow = Y_branch @ endpoint_pressures
-
-        endpoint_flows[element.id] = WaveguideEndpointFlowPoint(
-            node_a=complex(endpoint_flow[0]),
-            node_b=complex(endpoint_flow[1]),
-        )
-
-    return endpoint_flows
 
 
 def _find_waveguide_element(system: AssembledSystem, waveguide_id: str) -> AssembledElement:
@@ -586,14 +462,18 @@ def solve_frequency_point(
 
     n = len(system.node_order)
     pressures = x[:n].copy()
-    coil_current = complex(x[n])
-    cone_velocity = complex(x[n + 1])
+    coil_current = complex(x[-2])
+    cone_velocity = complex(x[-1])
     cone_displacement = cone_velocity / (1j * built.omega_rad_s)
-    waveguide_endpoint_flow = _waveguide_endpoint_flows_for_pressures(
-        system,
-        built.omega_rad_s,
-        pressures,
-    )
+    waveguide_states = {
+        waveguide_id: response @ x[n + 2 * k : n + 2 * k + 2]
+        for k, (waveguide_id, response) in enumerate(built.waveguide_responses.items())
+    }
+    # Flow into the waveguide, at either end.
+    waveguide_endpoint_flow = {
+        waveguide_id: WaveguideEndpointFlowPoint(node_a=complex(state[0, 1]), node_b=complex(-state[-1, 1]))
+        for waveguide_id, state in waveguide_states.items()
+    }
     waveguide_endpoint_velocity = _waveguide_endpoint_velocity_for_flow(
         system,
         waveguide_endpoint_flow,
@@ -609,6 +489,7 @@ def solve_frequency_point(
         cone_displacement=cone_displacement,
         waveguide_endpoint_flow=waveguide_endpoint_flow,
         waveguide_endpoint_velocity=waveguide_endpoint_velocity,
+        waveguide_states=waveguide_states,
         solution_vector=x,
     )
 
@@ -630,80 +511,12 @@ def waveguide_line_profile_pressure(
     )
 
 
-def _waveguide_discrete_boundary_flows(point, system, waveguide_id):
-    element = _find_waveguide_element(system, waveguide_id)
-    payload = element.payload
-    idx = {name: i for i, name in enumerate(system.node_order)}
-    nodal_pressures = _waveguide_internal_nodal_pressures(
-        point.omega_rad_s,
-        payload,
-        point.pressures[idx[payload.node_a]],
-        point.pressures[idx[payload.node_b]],
-    )
-    dx = payload.length_m / payload.segments
-    areas = segment_midpoint_areas(
-        payload.length_m,
-        payload.area_start_m2,
-        payload.area_end_m2,
-        payload.segments,
-        profile=payload.profile,
-    )
-    endpoint_flow = point.waveguide_endpoint_flow[waveguide_id]
-    boundary_flows = np.empty(payload.segments + 1, dtype=np.complex128)
-    boundary_flows[0] = endpoint_flow.node_a
-    boundary_flows[-1] = -endpoint_flow.node_b
-    for seg_idx, area_m2 in enumerate(areas[:-1]):
-        Y_seg = uniform_segment_admittance(point.omega_rad_s, dx, float(area_m2), loss_np_per_m=float(payload.loss or 0.0), flow_resistivity=payload.flow_resistivity)
-        q_seg = Y_seg @ np.array(
-            [nodal_pressures[seg_idx], nodal_pressures[seg_idx + 1]],
-            dtype=np.complex128,
-        )
-        boundary_flows[seg_idx + 1] = -q_seg[1]
-    return boundary_flows
-
-
 def waveguide_line_profile_volume_velocity(point, system, waveguide_id, points=101):
-    profile = _waveguide_sample_profile_quantity(
-        point, system, waveguide_id, points, quantity="volume_velocity"
-    )
-    element = _find_waveguide_element(system, waveguide_id)
-    payload = element.payload
-    values = np.array(profile.values, copy=True)
-    endpoint_flow = point.waveguide_endpoint_flow[waveguide_id]
-    if values.size:
-        values[0] = endpoint_flow.node_a
-        values[-1] = -endpoint_flow.node_b
-    if int(points) == int(payload.segments) + 1 and values.size == int(payload.segments) + 1:
-        values[:] = _waveguide_discrete_boundary_flows(point, system, waveguide_id)
-    return WaveguideLineProfile(quantity=profile.quantity, x_m=profile.x_m, values=values)
+    return _waveguide_sample_profile_quantity(point, system, waveguide_id, points, quantity="volume_velocity")
 
 
 def waveguide_line_profile_particle_velocity(point, system, waveguide_id, points=101):
-    profile = _waveguide_sample_profile_quantity(
-        point, system, waveguide_id, points, quantity="particle_velocity"
-    )
-    flow_profile = waveguide_line_profile_volume_velocity(point, system, waveguide_id, points)
-    element = _find_waveguide_element(system, waveguide_id)
-    payload = element.payload
-    local_areas = np.array(
-        [
-            area_at_position(
-                payload.length_m,
-                payload.area_start_m2,
-                payload.area_end_m2,
-                float(x_m),
-                payload.profile,
-            )
-            for x_m in profile.x_m
-        ],
-        dtype=float,
-    )
-    values = flow_profile.values / local_areas
-    endpoint_velocity = point.waveguide_endpoint_velocity[waveguide_id]
-    if values.size:
-        values[0] = endpoint_velocity.node_a
-        values[-1] = -endpoint_velocity.node_b
-    return WaveguideLineProfile(quantity=profile.quantity, x_m=profile.x_m, values=values)
+    return _waveguide_sample_profile_quantity(point, system, waveguide_id, points, quantity="particle_velocity")
 
 
 def solve_frequency_sweep(

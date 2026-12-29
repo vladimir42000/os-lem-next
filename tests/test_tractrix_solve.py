@@ -6,7 +6,6 @@ from os_lem.assemble import assemble_system
 from os_lem.elements.waveguide_1d import area_at_position, segment_midpoint_areas, uniform_segment_admittance
 from os_lem.parser import normalize_model
 from os_lem.solve import (
-    _waveguide_internal_nodal_pressures,
     solve_frequency_point,
     waveguide_line_profile_particle_velocity,
     waveguide_line_profile_pressure,
@@ -108,13 +107,9 @@ def test_tractrix_internal_segment_boundary_flows_match_discrete_segment_semanti
     waveguide = model.waveguides[0]
 
     profile = waveguide_line_profile_volume_velocity(point, system, "wg1", points=waveguide.segments + 1)
-    idx = {name: i for i, name in enumerate(system.node_order)}
-    nodal_pressures = _waveguide_internal_nodal_pressures(
-        point.omega_rad_s,
-        waveguide,
-        point.pressures[idx["rear"]],
-        point.pressures[idx["mouth"]],
-    )
+    nodal_pressures = waveguide_line_profile_pressure(
+        point, system, "wg1", points=waveguide.segments + 1
+    ).values
 
     expected_internal = np.empty(waveguide.segments - 1, dtype=np.complex128)
     dx = waveguide.length_m / waveguide.segments
