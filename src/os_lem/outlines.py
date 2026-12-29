@@ -6,11 +6,12 @@ Files carry no unit, so the caller states it: "m", "cm" or "mm".
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
 
-from .files import _fields, _number
+from .files import is_number, read_rows
 from .units import parse_value
 
 Points = list[tuple[float, float]]
@@ -29,19 +30,15 @@ def read_outline_csv(path: str | Path, *, unit: str) -> Points:
     and one header line is allowed.
     """
     scale = _scale(unit)
-    points: Points = []
-    header = False
-    for count, line in enumerate(Path(path).read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
-        fields = _fields(line.split("#")[0])
-        if not fields:
-            continue
-        values = [_number(token) for token in fields]
-        if not points and not header and all(v is None for v in values):
-            header = True
-            continue
-        if len(values) != 2 or None in values:
-            raise ValueError(f"{path}, line {count}: expected z and r, got {line!r}")
-        points.append((values[0] * scale, values[1] * scale))
+    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+    lines = [(count, line.split("#")[0].strip()) for count, line in enumerate(text.splitlines(), 1)]
+    lines = [(count, line) for count, line in lines if line]
+    if lines and not any(is_number(word) for word in re.split(r"[\s;,]+", lines[0][1])):
+        del lines[0]  # the header
+    rows, comments = read_rows(path, lines, (2,), "z and r")
+    if any(comments):
+        raise ValueError(f"{path}: expected z and r, got {next(filter(None, comments))!r} behind them")
+    points: Points = [(z * scale, r * scale) for z, r in rows]
     if len(points) < 2 or not np.isfinite(points).all() or min(r for _, r in points) < 0:
         raise ValueError(f"{path}: at least two finite points with r >= 0 are needed")
     return points

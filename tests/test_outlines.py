@@ -33,6 +33,11 @@ def test_csv(tmp_path):
     path = tmp_path / "a.csv"
     path.write_text("# horn\nz,r\n0, 12.7\n110, 100  # mouth\n")
     np.testing.assert_allclose(read_outline_csv(path, unit="mm"), PROFILE)
+    path.write_text("z1 r1\n0 12,7\n110 100\n")
+    np.testing.assert_allclose(read_outline_csv(path, unit="mm"), PROFILE)
+    path.write_text("z 0\n0 12.7\n110 100\n")
+    with pytest.raises(ValueError, match="expected z and r"):
+        read_outline_csv(path, unit="mm")
     path.write_text("0;1,27\n11;10\n")
     np.testing.assert_allclose(read_outline_csv(path, unit="cm"), PROFILE)
     path.write_text("0 12.7\n110\n")
