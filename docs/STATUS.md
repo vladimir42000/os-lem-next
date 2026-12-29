@@ -14,6 +14,8 @@
   - OS-SE: reduces to the oblate spheroid; throat angle and termination follow the formula.
   - R-OSSE sample, free-standing, 100 Hz to 30 kHz: no visible change at higher solver order.
 - Checked against AKABAK and Hornresp on two cabinets (POC2, POC3) and an exact cone.
+  POC3 mean differences: impedance within 0.01 ohm from 200 Hz up (0.04 below), peak excursion
+  0.003 mm, SPL 0.1 dB below 1 kHz, against AKABAK.
 - Round horns and radiators (`os_lem.round_horn`): free-standing or in an infinite
   baffle, 20 Hz to 30 kHz, throat impedance and polar response. Checked against a
   vibrating cap on a sphere, a baffled piston, and power balance. NGSolve based.
@@ -29,8 +31,10 @@
   semicolon; decimal point or comma); writes FRD and ZMA. `write_bundle(result, folder)` writes SPL
   as FRD, input impedance as ZMA, the rest as CSV (RMS), and `summary.json` with the model.
   `result.pressure_rms_pa(id)` gives the complex pressure behind an SPL curve.
-  POC3 exported SPL against AKABAK's: phase (time of flight included) median difference 2 degrees
-  or less up to 5 kHz.
+  POC3 exported SPL against AKABAK's: phase median difference 0.2 degrees up to 5 kHz.
+- Phase of pressure: a radiator's SPL has no time of flight to the microphone (AKABAK exports
+  none either); a round horn's has it. A sum with a radiator in it is referred to the smallest
+  distance, so path differences count; before December 2026 they were ignored.
 - Round horn outlines from CSV (z, r) or from the section of a round STL (`os_lem.outlines`), in
   Python. STL files written by Netgen: throat impedance within 1 % and directivity within 0.1 dB of
   the true cone at 1 and 8 kHz; the ST260W within 0.25 % and 0.04 dB, 500 Hz to 16 kHz.
@@ -53,7 +57,7 @@
   | largest, dB | -0.4 | -0.6 | -0.7 | -0.7 | +1.0 | +1.4 | +1.9 | +2.5 | +3.1 | |
 
   - From 60 degrees on, the largest differences are at 1.2 to 1.3 kHz, where the measurement has a
-    dip that we do not get. Unexplained; the mount is not described. A 0.4 m pipe behind the
+    dip that we do not get. Unexplained. It stood on a 3 inch pipe; a 0.4 m pipe behind the
     driver in the model only brings 3.1 dB down to 2.7. Above 2 kHz: 0.6 dB RMS or less per angle.
   - Above 14 kHz (not counted; the driver's phase plug acts there) we are up to 4.4 dB too wide.
   - The page does not state the centre of rotation; we took the mouth. Turning around the throat
@@ -66,6 +70,27 @@
   Checked once by hand; his geometry is not ours to copy, so no test can repeat it.
 
 ## Known limits
+- `ts_classic` takes the moving mass from Fs and Vas, which includes the air the driver was
+  measured in, and radiators then add air again: the resonance comes out low (7.9 % in
+  `free_air.yaml`). Give `em_explicit` the bare mass (Mmd). Waiting for a decision.
+- `observable_contract: mouth_directivity_only` is wrong: 2 J1(ka)/ka with ka alone is the
+  90 degree value, not on-axis (-4.8 dB at ka = 2). Do not use it. Waiting for a decision.
+- A 1D line at an exact half wave (343.2 Hz for 0.5 m) is singular: with one segment an error
+  is raised, with several the result is silently off (3 % in impedance seen). 1e-9 away in
+  relative frequency it is exact. To be repaired (plan).
+- `radiation_space` scales the observed pressure only, not the load on the source.
+- Radiators load the network separately: no mutual radiation impedance between, say, a port
+  and a cone close together.
+- `duct` is a lumped mass, for k*L well below 1; a port longer than that is a `waveguide_1d`.
+  It has no end corrections of its own.
+- Stuffing outside 0.01 <= f/resistivity <= 1 is only warned about; far below, the model can
+  even give out power.
+- Group delay is wrong without any sign if the phase turns more than 180 degrees between two
+  frequencies (at 1 m flight time: steps over 171 Hz), and meaningless at a pressure null.
+- OS-SE with n <= 1 and s > 0, or with k = 0, does not keep the stated throat angle.
+- The measured-horn comparison is of level relative to on-axis: it cannot see an error in
+  absolute level, phase or load that is the same at all angles.
+- The STL roundness check allows 1 % of the widest radius, whatever the frequency.
 - Excursion and cone velocity are 180 degrees from AKABAK's in phase (POC3, whole band): the
   opposite direction counts as positive. Magnitudes are not affected.
 - The REW reader follows REW's description of its text format; no file saved by REW has been tried.
@@ -90,7 +115,7 @@
 - A horn whose wall turns back in z has no 1D model (the R-OSSE sample). Le Cleac'h does,
   because its area is defined on the wavefronts.
 - The `tractrix` 1D profile is a tractrix stretched to fit given ends, against the naming
-  rule in CLAUDE.md. For the next review.
+  rule in CLAUDE.md. Waiting for a decision.
 - Only the directivity of one round horn has been compared with a measurement. Absolute SPL,
   impedance and excursion have not, nor has any box or bass system.
 - Our throat impedance of the ST260 differs from the designer's plot: at low frequency our reactance
@@ -99,6 +124,8 @@
   His definition is not stated; open.
 
 ## Decisions
+- 2026-12-29 Review: POC3's model had the mass AKABAK derives from fs (0.87 g, air included)
+  and not Hornresp's Mmd (0.81 g). Corrected, and the POC3 limits tightened. POC2 was right.
 - 2026-12-28 Partial restart from os-lem `322dae6`; the four old repositories stay as archive.
 - 2026-12-28 `conical` means linear radius. In os-lem since April 2026 it was linear
   area, which put POC3 bass SPL 1.46 dB from AKABAK on average instead of 0.23 dB.

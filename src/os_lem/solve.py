@@ -16,7 +16,7 @@ from .assemble import (
     AssembledElement,
     AssembledSystem,
 )
-from .constants import P_REF, RHO0
+from .constants import C0, P_REF, RHO0
 from .elements.duct import duct_admittance
 from .elements.radiator import (
     default_radiation_space_for_model,
@@ -719,8 +719,8 @@ def solve_frequency_sweep(
         raise ValueError("frequencies_hz must be a 1D sequence")
     if frequency_hz.size == 0:
         raise ValueError("frequencies_hz must not be empty")
-    if np.any(frequency_hz <= 0.0):
-        raise ValueError("all frequencies_hz values must be > 0")
+    if not np.all(np.isfinite(frequency_hz) & (frequency_hz > 0.0)):
+        raise ValueError("all frequencies_hz values must be finite and > 0")
 
     points = [solve_frequency_point(model, system, float(f)) for f in frequency_hz]
 
@@ -876,8 +876,9 @@ def radiator_observation_pressure(
 ) -> np.ndarray:
     """Return complex on-axis pressure for one radiator or round horn over a sweep.
 
-    Far field for a radiator; exact at any distance for a round horn, whose
-    field is computed, so ``radiation_space`` does not apply to it.
+    For a radiator: far field, without the time of flight over ``distance_m``.
+    For a round horn: the computed field, time of flight included, valid outside
+    the sphere that encloses the body; ``radiation_space`` does not apply to it.
     """
 
     if any(e.kind == "round_horn" and e.id == radiator_id for e in system.shunt_elements):
@@ -937,7 +938,19 @@ def summed_radiator_observation_pressure(
     Each term must provide ``target`` and may optionally override ``distance``,
     ``radiation_space``, and ``observable_contract``. Parent defaults are used
     when a term omits one of those fields.
+
+    Path phase: the far-field radiator formula leaves out the time of flight
+    (as AKABAK's exports do), a round horn's computed field includes it. With
+    any radiator among the terms, the sum is referred to the smallest distance
+    r0: exp(-jk(r - r0)) for a radiator, exp(+jk r0) for a round horn. A sum of
+    round horns only keeps the full time of flight.
     """
+
+    horns = {e.id for e in system.shunt_elements if e.kind == "round_horn"}
+    reference_m = None
+    if any(str(term["target"]) not in horns for term in radiator_terms):
+        reference_m = min(_coerce_distance_m(term.get("distance", 1.0)) for term in radiator_terms)
+    wavenumber = sweep.omega_rad_s / C0
 
     total = np.zeros(len(sweep.frequency_hz), dtype=np.complex128)
     for term in radiator_terms:
@@ -945,7 +958,7 @@ def summed_radiator_observation_pressure(
         distance_m = _coerce_distance_m(term.get("distance", 1.0))
         term_space = term.get("radiation_space", radiation_space)
         term_contract = term.get("observable_contract", observable_contract)
-        total = total + radiator_observation_pressure(
+        pressure = radiator_observation_pressure(
             sweep,
             system,
             target,
@@ -953,6 +966,10 @@ def summed_radiator_observation_pressure(
             term_space,
             observable_contract=None if term_contract is None else str(term_contract),
         )
+        if reference_m is not None:
+            path_m = -reference_m if target in horns else distance_m - reference_m
+            pressure = pressure * np.exp(-1j * wavenumber * path_m)
+        total = total + pressure
     return total
 
 
@@ -995,4 +1012,4 @@ def radiator_spl(
         radiation_space,
         observable_contract=observable_contract,
     )
-    return 20.0 * np.log10(np.abs(p_obs) / P_REF)
+    return 20.0 * np.log10(np.maximum(np.abs(p_obs), 1.0e-30) / P_REF)

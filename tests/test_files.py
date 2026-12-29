@@ -45,6 +45,8 @@ def test_reads_the_usual_separators_and_decimal_marks(tmp_path, text):
     data = read_response(path)
     np.testing.assert_array_equal(data.frequency_hz, [20.5, 27.0])
     np.testing.assert_array_equal(data.magnitude, [68.25, 68.5])
+    if data.phase_deg is not None:
+        np.testing.assert_array_equal(data.phase_deg, [1, -2])
 
 
 @pytest.mark.parametrize(
@@ -87,7 +89,7 @@ def test_bundle_agrees_with_akabak_in_level_and_phase(tmp_path):
 
     total = read_response(tmp_path / "out/spl_total.frd")
     band = total.frequency_hz < 5000
-    # includes the time of flight over 1 m, about 5000 degrees at 5 kHz
+    # neither has the time of flight over 1 m, about 5000 degrees at 5 kHz
     assert np.median(np.abs(_wrap(total.phase_deg - reference.phase_deg)[band])) < 2.0
     assert np.mean(np.abs(total.magnitude - reference.magnitude)[band]) < 0.6
 
@@ -107,8 +109,16 @@ def test_bundle_agrees_with_akabak_in_level_and_phase(tmp_path):
 
 def test_bundle_takes_line_profiles_and_group_delay(tmp_path):
     model = yaml.safe_load((ROOT / "examples/conical_line.yaml").read_text())
+    model["observations"] += [
+        {"id": "z_again", "type": "input_impedance", "target": model["driver"]["id"]},
+        {"id": "z_delay", "type": "group_delay", "target": "z_again"},
+    ]
     result = run_simulation(model, np.geomspace(20, 2000, 30))
     write_bundle(result, tmp_path)
+    assert (tmp_path / "z_delay.csv").read_text().startswith("frequency_hz,group_delay_s\n")
+    np.testing.assert_allclose(
+        np.loadtxt(tmp_path / "z_delay.csv", delimiter=",", skiprows=1)[:, 1], result.series["z_delay"], rtol=1e-8
+    )
     kinds = set(result.observation_types.values())
     assert "line_profile" in kinds
     for name, kind in result.observation_types.items():

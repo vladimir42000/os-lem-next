@@ -203,6 +203,8 @@ def r_osse(
         return x, (1 - t**q) * near + t**q * far
 
     z, radius = wall(np.linspace(0.0, 1.0, WALL_POINTS))
+    if z[1] <= z[0]:
+        raise ValueError("these r, m and b values start the wall backwards from the throat")
     zf, rf = wall(np.linspace(0.0, 1.0, AREA_POINTS))
     area_law = _points(zf, rf) if np.all(np.diff(zf) > 0) else None
     return HornProfile(_points(z, radius), area_law)

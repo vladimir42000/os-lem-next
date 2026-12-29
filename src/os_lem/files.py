@@ -17,7 +17,7 @@ import numpy as np
 if TYPE_CHECKING:
     from .api import SimulationResult
 
-_DECIMAL_COMMA = re.compile(r"[+-]?\d+(,\d+)?([eE][+-]?\d+)?")
+_NUMBER = re.compile(r"[+-]?\d+([.,]\d+)?([eE][+-]?\d+)?")
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,11 @@ def _fields(line: str) -> list[str]:
     if ";" in line:
         return [t.replace(",", ".") for t in re.split(r"[;\s]+", line.strip()) if t]
     tokens = line.split()
-    if len(tokens) > 1 and "." not in line and all(_DECIMAL_COMMA.fullmatch(t) for t in tokens[:2]):
+    # "20,5 68,25": when the first two words are numbers, a comma in them is a decimal mark.
+    first = tokens[:2]
+    if len(first) == 2 and all(_NUMBER.fullmatch(t) for t in first) and any("," in t for t in first):
+        if any("." in t and _NUMBER.fullmatch(t) for t in tokens[:3]):
+            raise ValueError(f"mixed decimal marks: {line.strip()!r}")
         return [t.replace(",", ".") for t in tokens]
     return [t for t in re.split(r"[,\s]+", line.strip()) if t]
 
@@ -59,7 +63,10 @@ def read_response(path: str | Path) -> ResponseData:
     rows: list[list[float]] = []
     # Headers may hold degree signs in an old code page; the data is ASCII.
     for count, line in enumerate(Path(path).read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
-        fields = _fields(line)
+        try:
+            fields = _fields(line)
+        except ValueError as error:
+            raise ValueError(f"{path}, line {count}: {error}") from None
         if not fields or _number(fields[0]) is None:
             continue
         values: list[float] = []
@@ -76,7 +83,7 @@ def read_response(path: str | Path) -> ResponseData:
     if not rows:
         raise ValueError(f"{path}: no data lines")
     table = np.array(rows)
-    if not np.isfinite(table[:, :2]).all() or np.any(table[:, 0] < 0) or np.any(np.diff(table[:, 0]) <= 0):
+    if not np.isfinite(table).all() or np.any(table[:, 0] < 0) or np.any(np.diff(table[:, 0]) <= 0):
         raise ValueError(f"{path}: values must be finite and frequencies must increase")
     return ResponseData(table[:, 0], table[:, 1], table[:, 2] if table.shape[1] == 3 else None)
 
@@ -96,15 +103,26 @@ def _write_table(path: str | Path, header: str, *columns) -> None:
     table = [np.asarray(c, dtype=float) for c in columns]
     if any(c.ndim != 1 or len(c) != len(table[0]) for c in table):
         raise ValueError("columns must be one-dimensional and of equal length")
+    if not all(np.isfinite(c).all() for c in table):
+        raise ValueError("values must be finite")
+    _require_increasing(table[0])
     lines = [f"* {header}"] + ["\t".join(f"{v:.10g}" for v in row) for row in zip(*table)]
     Path(path).write_text("\n".join(lines) + "\n", encoding="ascii")
+
+
+def _require_increasing(frequency_hz: np.ndarray) -> None:
+    if not np.all(np.isfinite(frequency_hz)) or np.any(frequency_hz < 0) or np.any(np.diff(frequency_hz) <= 0):
+        raise ValueError("frequencies must be finite, not negative and increasing")
 
 
 def write_bundle(result: SimulationResult, directory: str | Path) -> list[Path]:
     """Write every observation of a result to a folder, with a summary.json.
 
-    SPL goes to FRD (with the phase of the pressure, time of flight included),
-    input impedance to ZMA, everything else to CSV. Velocity, displacement,
+    SPL goes to FRD with the phase of the pressure: a radiator's is without the
+    time of flight to the microphone (as in AKABAK's exports), a round horn's
+    includes it (see ``summed_radiator_observation_pressure`` for sums). SPL is
+    floored at -506 dB, where the phase means nothing.
+    Input impedance goes to ZMA, everything else to CSV. Velocity, displacement,
     pressure and flow are RMS. Existing files of the same name are replaced.
     """
     from . import __version__
@@ -114,6 +132,7 @@ def write_bundle(result: SimulationResult, directory: str | Path) -> list[Path]:
     for name in result.series:
         if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_ .-]*", name) or names.count(name.lower()) > 1:
             raise ValueError(f"observation id {name!r} cannot be used as a file name")
+    _require_increasing(np.asarray(result.frequencies_hz))  # before anything is written
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
 

@@ -10,7 +10,20 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 5 — **the review comes before task 5.**
+Tasks merged since the last review: 0 (review of 2026-12-29, with an outside audit).
+
+**Open decisions for Vladimir** (none blocks task 4):
+- `ts_classic` mass: subtract the radiators' own air load from the Fs mass (recommended), keep,
+  or require the user to state which mass.
+- `mouth_directivity_only`: remove (recommended), or replace by a true off-axis piston factor.
+- `tractrix` 1D profile: rename to `stretched_tractrix` (recommended) or build the real one.
+- Phase of exported SPL: no time of flight anywhere, as AKABAK (recommended), or everywhere.
+
+**4. Waveguides without the half-wave singularity.** [Opus, medium effort] `solve.py` condenses
+each line to a two-port with coth and csch. Keep the inner nodes in the coupled system, or
+use flows as unknowns; split segments below a quarter wave; keep inner pressures for line
+profiles. Done when: exact half-wave frequencies, 1 to 64 segments, match the transfer
+matrix, and references are unchanged. No added damping.
 
 **5. Studio, smallest useful version.** [Sonnet, medium effort] Move only what works from os-lem-studio
 (`backend/`, `frontend/`): choose or draw a round horn, enter a driver, see SPL,
@@ -36,6 +49,7 @@ one `unit_solution(frequency)` that gives the source impedance and the field.
 **11. Asymmetric shapes to 30 kHz.** [Opus, high effort] Compressed or fast BEM; see the memory figures below.
 
 **12. Our own measured horn.** [Sonnet, medium effort] Printed horn with a B&C DE250 or JBL 2426H.
+Compare absolute level, phase and impedance, not only the shape of the polar curves.
 *Blocked until Vladimir is home.* Protocol below.
 
 **13. Version 1.0.** [Sonnet, medium effort] Tutorial, worked examples, installation on a clean Ubuntu.
@@ -54,6 +68,7 @@ one `unit_solution(frequency)` that gives the source impedance and the field.
 - Not usable: old os-lem "AKABAK" flare cases are surrogates. AKABAK Case A resonates near
   34 Hz, but its driver in 5 L closed should be near 150 Hz, so it describes another system.
 - Hornresp SPL is not an on-axis pressure: compare it below 200 Hz only.
+- Hornresp's Mmd is the bare moving mass. AKABAK's `Def_Driver` takes fs instead, air included.
 - AKABAK Free cannot save results. The amateur licence is free, by email, bound to one PC.
 
 **3D size at 30 kHz** (300 mm horn, 6 elements per wavelength, single precision)

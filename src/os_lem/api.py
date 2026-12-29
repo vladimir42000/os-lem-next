@@ -285,6 +285,8 @@ def _evaluate_observation(
             raise ValueError("group_delay requires a complex response or an SPL observation")
         if len(sweep.frequency_hz) < 3:
             raise ValueError("group_delay requires at least three frequencies")
+        if np.any(np.diff(sweep.frequency_hz) <= 0):
+            raise ValueError("group_delay requires strictly increasing frequencies")
         phase = np.unwrap(np.angle(target_series))
         omega = 2.0 * np.pi * sweep.frequency_hz
         return -np.gradient(phase, omega), "s"
