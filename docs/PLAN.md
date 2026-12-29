@@ -10,14 +10,7 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 3
-
-**3. First comparison with a real measurement.** [Opus, high effort] ATH ST260, free-standing, 1 inch throat.
-Compare polar curves normalized to on-axis; driver parameters are then not needed.
-Sources: geometry at-horns.eu/ST260.html (CC BY-NC-SA, so link it, do not copy it into
-the repository); measurement mtg-designs.com, waveguide shootout, 1 m, 4.5 ms gate,
-pictures only. Ignore the band above 14 kHz, where the driver's phase plug dominates.
-Done when: the differences per angle are reported honestly in `STATUS.md`.
+Tasks merged since the last review: 4
 
 **4. Import and export.** [Sonnet, medium effort] Read and write FRD and ZMA, read REW text exports, write a
 result bundle. Read a round horn outline from a CSV or from the section of an STL.
@@ -78,10 +71,13 @@ one `unit_solution(frequency)` that gives the source impedance and the field.
 **Horn shapes**
 - A Hornresp Le Cleac'h profile export (1 inch throat, 320 Hz, T 0.8, 180 degrees) would
   close the last open check. *From Vladimir, when convenient; blocks nothing.*
-- The ST260 is an OS-SE with a roll-back (260 x 82 mm, 1 inch throat), not the R-OSSE sample.
-  Its page gives no profile formula values, only STEP/STL in release/ST260.zip: task 3 needs
-  the outline from that file. *From Vladimir: attach the zip, or allow at-horns.eu and
-  mtg-designs.com in the session's network settings.*
+- The ST260 (at-horns.eu) is an OS-SE with a roll-back, 260 x 83 mm, STEP and STL only, CC BY-NC-SA:
+  link it, do not copy it here. Its designer calls the R-OSSE sample an approximation of it.
+  The ST260W (260 x 52 mm) is a different, wider horn with published R-OSSE values.
+- NGSolve reads STEP: `netgen.occ.OCCGeometry(path).shape` times a half-plane face gives the wall
+  outline in a few lines (useful for tasks 4 and 10).
+- The ABEC project ST260-ABEC_project.zip would show how the designer defines throat impedance,
+  the one place where we differ from him. *From Vladimir, when convenient; blocks nothing.*
 
 **Pipe ends**
 - The paper behind our pipe-end radiators (arXiv 0811.3625, eqs. 21-22) also has a fit within
@@ -97,3 +93,5 @@ one `unit_solution(frequency)` that gives the source impedance and the field.
 - Microphone at 1 m, everything at least 1.2 m from any surface, 4.5 ms gate, trust above
   about 500 Hz. Every 10 degrees from 0 to 90, turning around the mouth. Export text from
   REW, plus one impedance sweep.
+- Write down the centre of rotation and photograph the mount: moving the centre from mouth
+  to throat (52 mm) alone changes 60 to 90 degrees by about 1 dB, and the ST260W page states neither.

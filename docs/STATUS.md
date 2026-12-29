@@ -33,6 +33,28 @@
 - A radiator's SPL comes from the flow through it, so chambers and ducts on the driver's front
   node count, and its area need not be Sd. Piston behind a 0.5 l chamber, up to ka = 1:
   within 0.005 dB of the closed form and 0.05 dB of a zero-length round horn.
+- First comparison with a measured horn: the ST260W, free-standing, 260 mm, on a Celestion
+  CDX1-1731 (mtg-designs.com, 1 m, 4.5 ms gate, read from pictures to about 0.1 dB). Level
+  relative to on-axis, nothing fitted, 500 Hz to 14 kHz, `examples/measured_horn.py`:
+
+  | angle | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | all |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | RMS difference, dB | 0.12 | 0.16 | 0.22 | 0.30 | 0.38 | 0.47 | 0.57 | 0.70 | 0.85 | 0.48 |
+  | mean, dB | -0.04 | -0.06 | -0.07 | -0.08 | -0.05 | -0.01 | +0.01 | +0.03 | +0.08 | -0.02 |
+  | largest, dB | -0.4 | -0.6 | -0.7 | -0.7 | +1.0 | +1.4 | +1.9 | +2.5 | +3.1 | |
+
+  - From 60 degrees on, the largest differences are at 1.2 to 1.3 kHz, where the measurement has a
+    dip that we do not get. Unexplained; the mount is not described. A 0.4 m pipe behind the
+    driver in the model only brings 3.1 dB down to 2.7. Above 2 kHz: 0.6 dB RMS or less per angle.
+  - Above 14 kHz (not counted; the driver's phase plug acts there) we are up to 4.4 dB too wide.
+  - The page does not state the centre of rotation; we took the mouth. Turning around the throat
+    instead gives 0.86 dB RMS. Fitted one at a time, the centre lands within 1 mm of the mouth and the
+    angle scale at 0.999; fitted together they trade off without a better result.
+  - Higher solver order: no change. Spherical cap as source: 0.53 instead of 0.48 dB.
+- Against the designer's own ABEC result for the ST260 (at-horns.eu, picture; our outline from his
+  STEP file): far-field directivity within 0.5 dB RMS on each contour from -3 to -24 dB, 0 to 100
+  degrees, 420 Hz to 18 kHz; worst 1.6 dB at 18 kHz.
+  Checked once by hand; his geometry is not ours to copy, so no test can repeat it.
 
 ## Known limits
 - On-axis SPL differs from AKABAK by 2-3 dB on average above 5 kHz.
@@ -54,7 +76,12 @@
   because its area is defined on the wavefronts.
 - The `tractrix` 1D profile is a tractrix stretched to fit given ends, against the naming
   rule in CLAUDE.md. For the next review.
-- Nothing has been compared with a measured loudspeaker yet.
+- Only the directivity of one round horn has been compared with a measurement. Absolute SPL,
+  impedance and excursion have not, nor has any box or bass system.
+- Our throat impedance of the ST260 differs from the designer's plot: at low frequency our reactance
+  is about 15 % higher, and resistance reaches rho*c/S at 3.0 instead of 3.9 kHz. A hand calculation
+  with curved wavefronts gives 25.1 mm of acoustic mass length, we get 24.8, his plot 21.5.
+  His definition is not stated; open.
 
 ## Decisions
 - 2026-12-28 Partial restart from os-lem `322dae6`; the four old repositories stay as archive.
@@ -74,3 +101,7 @@
   `offset_line_minimal.yaml` total SPL by up to 8 dB at line resonances below 1 kHz (0.5 dB
   on average; they were damped too much), in `vented_box.yaml` by 0.015 dB. POC2 and POC3
   are unchanged.
+- 2026-12-29 The horn measured on the mtg-designs.com page "ATH ST260" is the ST260W, the wider
+  version of the same diameter. The ST260 misses the data by 2.3 dB RMS and cannot reproduce the
+  page's photo (best camera fit 10 pixels off); the ST260W gives 0.5 dB and 0.5 pixel. The page's
+  owner has not confirmed it. We compare with the ST260W, from the designer's published formula.
