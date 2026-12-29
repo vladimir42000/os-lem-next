@@ -220,25 +220,21 @@ def _evaluate_observation(
             angle = parse_value(data["angle_deg"])
             return _spl_db(round_horn_pressure(sweep, system, target, angle, distance_m)[:, 0]), "dB"
         radiation_space = _resolve_radiation_space(model, data.get("radiation_space"))
-        observable_contract = _resolve_observable_contract(data.get("observable_contract"))
         return radiator_spl(
             sweep,
             system,
             target,
             distance_m,
             radiation_space=radiation_space,
-            observable_contract=observable_contract,
         ), "dB"
 
     if otype == "spl_sum":
         parent_space = _resolve_radiation_space(model, data.get("radiation_space"))
-        parent_contract = _resolve_observable_contract(data.get("observable_contract"))
         return summed_radiator_spl(
             sweep,
             system,
             data["terms"],
             radiation_space=parent_space,
-            observable_contract=parent_contract,
         ), "dB"
 
     if otype in {"element_volume_velocity", "element_particle_velocity"}:
@@ -285,6 +281,8 @@ def _evaluate_observation(
             raise ValueError("group_delay requires a complex response or an SPL observation")
         if len(sweep.frequency_hz) < 3:
             raise ValueError("group_delay requires at least three frequencies")
+        if np.any(np.diff(sweep.frequency_hz) <= 0):
+            raise ValueError("group_delay requires strictly increasing frequencies")
         phase = np.unwrap(np.angle(target_series))
         omega = 2.0 * np.pi * sweep.frequency_hz
         return -np.gradient(phase, omega), "s"
@@ -308,7 +306,6 @@ def _observation_pressure(
         distance_m = _parse_distance_m(data.get("distance", 1.0))
         return round_horn_pressure(sweep, system, str(data["target"]), angle, distance_m)[:, 0]
     space = _resolve_radiation_space(model, data.get("radiation_space"))
-    contract = _resolve_observable_contract(data.get("observable_contract"))
     if observation.type == "spl":
         return radiator_observation_pressure(
             sweep,
@@ -316,11 +313,8 @@ def _observation_pressure(
             str(data["target"]),
             _parse_distance_m(data.get("distance", 1.0)),
             radiation_space=space,
-            observable_contract=contract,
         )
-    return summed_radiator_observation_pressure(
-        sweep, system, data["terms"], radiation_space=space, observable_contract=contract
-    )
+    return summed_radiator_observation_pressure(sweep, system, data["terms"], radiation_space=space)
 
 
 def _evaluate_element_observation(
@@ -418,13 +412,6 @@ def _resolve_waveguide_location(local_value: Any) -> str | None:
     if token not in {"a", "b"}:
         raise ValueError(f"Unsupported waveguide location {local_value!r}; expected one of ['a', 'b']")
     return token
-
-
-def _resolve_observable_contract(local_value: Any) -> str | None:
-    if local_value is None:
-        return None
-    token = str(local_value).strip()
-    return None if token == "" else token
 
 
 def _resolve_radiation_space(model: NormalizedModel, local_value: Any) -> str | None:

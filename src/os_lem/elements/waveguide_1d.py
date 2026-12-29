@@ -163,18 +163,3 @@ def uniform_segment_admittance(
         ],
         dtype=complex,
     )
-
-
-def segment_sample_state(
-    omega: float,
-    x_m: float,
-    area_m2: float,
-    pressure_left: complex,
-    flow_left: complex,
-    loss_np_per_m: float = 0.0,
-    flow_resistivity: float = 0.0,
-) -> np.ndarray:
-    if x_m < 0.0:
-        raise ValueError("x_m must be >= 0")
-    transfer = uniform_segment_transfer(omega, x_m, area_m2, loss_np_per_m=loss_np_per_m, flow_resistivity=flow_resistivity)
-    return transfer @ np.array([pressure_left, flow_left], dtype=complex)

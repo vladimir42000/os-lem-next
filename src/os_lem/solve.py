@@ -16,12 +16,11 @@ from .assemble import (
     AssembledElement,
     AssembledSystem,
 )
-from .constants import P_REF, RHO0
+from .constants import C0, P_REF, RHO0
 from .elements.duct import duct_admittance
 from .elements.radiator import (
     default_radiation_space_for_model,
     normalize_radiation_space,
-    on_axis_circular_piston_directivity,
     radiator_impedance,
     solid_angle_for_radiation_space,
 )
@@ -719,8 +718,8 @@ def solve_frequency_sweep(
         raise ValueError("frequencies_hz must be a 1D sequence")
     if frequency_hz.size == 0:
         raise ValueError("frequencies_hz must not be empty")
-    if np.any(frequency_hz <= 0.0):
-        raise ValueError("all frequencies_hz values must be > 0")
+    if not np.all(np.isfinite(frequency_hz) & (frequency_hz > 0.0)):
+        raise ValueError("all frequencies_hz values must be finite and > 0")
 
     points = [solve_frequency_point(model, system, float(f)) for f in frequency_hz]
 
@@ -793,45 +792,6 @@ def _find_radiator_element(system: AssembledSystem, radiator_id: str) -> Assembl
     raise ValueError(f"unknown radiator id {radiator_id!r}")
 
 
-def _connected_aperture_area_for_passive_radiator(system: AssembledSystem, element: AssembledElement) -> tuple[float, str]:
-    """Return the unique connected branch endpoint area for one passive radiator node."""
-
-    connected: list[tuple[float, str]] = []
-    for branch in system.branch_elements:
-        if branch.kind == "duct":
-            payload = branch.payload
-            assert isinstance(payload, DuctElement)
-            if branch.node_a == element.node_a or branch.node_b == element.node_a:
-                connected.append((payload.area_m2, branch.id))
-        elif branch.kind == "waveguide_1d":
-            payload = branch.payload
-            assert isinstance(payload, Waveguide1DElement)
-            if branch.node_a == element.node_a:
-                connected.append((payload.area_start_m2, branch.id))
-            if branch.node_b == element.node_a:
-                connected.append((payload.area_end_m2, branch.id))
-
-    if len(connected) != 1:
-        raise ValueError(
-            "observable_contract='mouth_directivity_only' requires exactly one connected duct/waveguide endpoint"
-        )
-
-    return connected[0]
-
-
-def _validate_mouth_observable_area_consistency(system: AssembledSystem, element: AssembledElement, payload: RadiatorElement) -> float:
-    """Return the physical mouth area used by the bounded mouth observation contract."""
-
-    connected_area_m2, branch_id = _connected_aperture_area_for_passive_radiator(system, element)
-    if not np.isclose(connected_area_m2, payload.area_m2, rtol=1.0e-9, atol=1.0e-12):
-        raise ValueError(
-            "observable_contract='mouth_directivity_only' requires radiator area to match connected aperture area; "
-            f"radiator {payload.id!r} area={payload.area_m2:.12g} m^2, "
-            f"branch {branch_id!r} endpoint area={connected_area_m2:.12g} m^2"
-        )
-    return float(connected_area_m2)
-
-
 def round_horn_volume_velocity(sweep: SolvedFrequencySweep, element: AssembledElement) -> np.ndarray:
     """RMS volume velocity into the throat of a round horn."""
     payload = element.payload
@@ -871,13 +831,12 @@ def radiator_observation_pressure(
     radiator_id: str,
     distance_m: float,
     radiation_space: str | None = None,
-    *,
-    observable_contract: str | None = None,
 ) -> np.ndarray:
     """Return complex on-axis pressure for one radiator or round horn over a sweep.
 
-    Far field for a radiator; exact at any distance for a round horn, whose
-    field is computed, so ``radiation_space`` does not apply to it.
+    For a radiator: far field, without the time of flight over ``distance_m``.
+    For a round horn: the computed field, time of flight included, valid outside
+    the sphere that encloses the body; ``radiation_space`` does not apply to it.
     """
 
     if any(e.kind == "round_horn" and e.id == radiator_id for e in system.shunt_elements):
@@ -887,30 +846,15 @@ def radiator_observation_pressure(
     payload = element.payload
     assert isinstance(payload, RadiatorElement)
 
-    contract = "raw" if observable_contract is None else str(observable_contract).strip()
-    if contract not in {"raw", "mouth_directivity_only"}:
-        raise ValueError(
-            f"Unsupported observable_contract {observable_contract!r}; expected one of ['mouth_directivity_only', 'raw']"
-        )
-
     node_pressures = sweep.pressures[:, element.node_a]
     observation_pressure = np.empty(len(sweep.frequency_hz), dtype=np.complex128)
-
-    directivity_area_m2 = payload.area_m2
-    if contract == "mouth_directivity_only":
-        if element.node_a == system.driver_front_index:
-            raise ValueError("observable_contract='mouth_directivity_only' is only supported for passive mouth/port radiators")
-        directivity_area_m2 = _validate_mouth_observable_area_consistency(system, element, payload)
 
     for idx, (omega, node_pressure) in enumerate(zip(sweep.omega_rad_s, node_pressures, strict=True)):
         # The flow that leaves through this radiator. On the driver's node it is
         # not the cone flow when a chamber or a duct shares that node.
         q_rad = node_pressure / radiator_impedance(payload.model, float(omega), payload.area_m2)
         h_q = _radiator_observation_transfer(payload.model, float(omega), distance_m, radiation_space)
-        p_obs = h_q * q_rad
-        if contract == "mouth_directivity_only":
-            p_obs = p_obs * on_axis_circular_piston_directivity(float(omega), directivity_area_m2)
-        observation_pressure[idx] = p_obs
+        observation_pressure[idx] = h_q * q_rad
 
     return observation_pressure
 
@@ -930,29 +874,42 @@ def summed_radiator_observation_pressure(
     radiator_terms: Sequence[Mapping[str, Any]],
     *,
     radiation_space: str | None = None,
-    observable_contract: str | None = None,
 ) -> np.ndarray:
     """Return the complex summed far-field pressure for a bounded radiator set.
 
-    Each term must provide ``target`` and may optionally override ``distance``,
-    ``radiation_space``, and ``observable_contract``. Parent defaults are used
-    when a term omits one of those fields.
+    Each term must provide ``target`` and may optionally override ``distance``
+    and ``radiation_space``. Parent defaults are used when a term omits one of
+    those fields.
+
+    Path phase: the far-field radiator formula leaves out the time of flight
+    (as AKABAK's exports do), a round horn's computed field includes it. With
+    any radiator among the terms, the sum is referred to the smallest distance
+    r0: exp(-jk(r - r0)) for a radiator, exp(+jk r0) for a round horn. A sum of
+    round horns only keeps the full time of flight.
     """
+
+    horns = {e.id for e in system.shunt_elements if e.kind == "round_horn"}
+    reference_m = None
+    if any(str(term["target"]) not in horns for term in radiator_terms):
+        reference_m = min(_coerce_distance_m(term.get("distance", 1.0)) for term in radiator_terms)
+    wavenumber = sweep.omega_rad_s / C0
 
     total = np.zeros(len(sweep.frequency_hz), dtype=np.complex128)
     for term in radiator_terms:
         target = str(term["target"])
         distance_m = _coerce_distance_m(term.get("distance", 1.0))
         term_space = term.get("radiation_space", radiation_space)
-        term_contract = term.get("observable_contract", observable_contract)
-        total = total + radiator_observation_pressure(
+        pressure = radiator_observation_pressure(
             sweep,
             system,
             target,
             distance_m,
             term_space,
-            observable_contract=None if term_contract is None else str(term_contract),
         )
+        if reference_m is not None:
+            path_m = -reference_m if target in horns else distance_m - reference_m
+            pressure = pressure * np.exp(-1j * wavenumber * path_m)
+        total = total + pressure
     return total
 
 
@@ -962,7 +919,6 @@ def summed_radiator_spl(
     radiator_terms: Sequence[Mapping[str, Any]],
     *,
     radiation_space: str | None = None,
-    observable_contract: str | None = None,
 ) -> np.ndarray:
     """Return dB SPL for a bounded complex sum of radiator observation pressures."""
 
@@ -971,7 +927,6 @@ def summed_radiator_spl(
         system,
         radiator_terms,
         radiation_space=radiation_space,
-        observable_contract=observable_contract,
     )
     return 20.0 * np.log10(np.maximum(np.abs(p_obs), 1.0e-30) / P_REF)
 
@@ -982,8 +937,6 @@ def radiator_spl(
     radiator_id: str,
     distance_m: float,
     radiation_space: str | None = None,
-    *,
-    observable_contract: str | None = None,
 ) -> np.ndarray:
     """Return one-radiator SPL in dB over a sweep."""
 
@@ -993,6 +946,5 @@ def radiator_spl(
         radiator_id,
         distance_m,
         radiation_space,
-        observable_contract=observable_contract,
     )
-    return 20.0 * np.log10(np.abs(p_obs) / P_REF)
+    return 20.0 * np.log10(np.maximum(np.abs(p_obs), 1.0e-30) / P_REF)

@@ -6,11 +6,12 @@ Files carry no unit, so the caller states it: "m", "cm" or "mm".
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
 
-from .files import _fields, _number
+from .files import is_number, read_rows
 from .units import parse_value
 
 Points = list[tuple[float, float]]
@@ -29,19 +30,15 @@ def read_outline_csv(path: str | Path, *, unit: str) -> Points:
     and one header line is allowed.
     """
     scale = _scale(unit)
-    points: Points = []
-    header = False
-    for count, line in enumerate(Path(path).read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
-        fields = _fields(line.split("#")[0])
-        if not fields:
-            continue
-        values = [_number(token) for token in fields]
-        if not points and not header and all(v is None for v in values):
-            header = True
-            continue
-        if len(values) != 2 or None in values:
-            raise ValueError(f"{path}, line {count}: expected z and r, got {line!r}")
-        points.append((values[0] * scale, values[1] * scale))
+    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+    lines = [(count, line.split("#")[0].strip()) for count, line in enumerate(text.splitlines(), 1)]
+    lines = [(count, line) for count, line in lines if line]
+    if lines and not any(is_number(word) for word in re.split(r"[\s;,]+", lines[0][1])):
+        del lines[0]  # the header
+    rows, comments = read_rows(path, lines, (2,), "z and r")
+    if any(comments):
+        raise ValueError(f"{path}: expected z and r, got {next(filter(None, comments))!r} behind them")
+    points: Points = [(z * scale, r * scale) for z, r in rows]
     if len(points) < 2 or not np.isfinite(points).all() or min(r for _, r in points) < 0:
         raise ValueError(f"{path}: at least two finite points with r >= 0 are needed")
     return points
@@ -84,10 +81,12 @@ def read_outline_stl(
 
     loop = _section(vertices, faces, np.deg2rad(azimuth_deg), path)
     other = _section(vertices, faces, np.deg2rad(azimuth_deg + 107.0), path)
-    # Two sections of a round body agree to within the faceting.
+    # A round body agrees to within the faceting: two sections with each other,
+    # and every corner of the mesh with the section turned about the axis.
     widest = max(loop[:, 1].max(), other[:, 1].max())
     allowed = max(10 * tolerance_m, 0.01 * widest)
-    if max(_distance(loop, other).max(), _distance(other, loop).max()) > allowed:
+    turned = np.column_stack([vertices[:, 0], np.hypot(vertices[:, 1], vertices[:, 2])])
+    if max(_distance(loop, other).max(), _distance(other, loop).max(), _distance(turned, loop).max()) > allowed:
         raise ValueError(f"{path}: the body is not round about the {axis} axis")
     return _split(loop, tolerance_m, back_depth_m, path)
 
@@ -152,9 +151,10 @@ def _distance(points: np.ndarray, closed: np.ndarray) -> np.ndarray:
     d = np.roll(closed, -1, axis=0) - a
     length2 = np.maximum((d**2).sum(axis=1), 1e-30)
     result = np.empty(len(points))
-    for n, p in enumerate(points):
-        t = np.clip(((p - a) * d).sum(axis=1) / length2, 0, 1)
-        result[n] = np.sqrt((((a + t[:, None] * d) - p) ** 2).sum(axis=1).min())
+    for n in range(0, len(points), 256):
+        p = points[n : n + 256, None, :]
+        t = np.clip(((p - a) * d).sum(axis=2) / length2, 0, 1)
+        result[n : n + 256] = np.sqrt((((a + t[..., None] * d) - p) ** 2).sum(axis=2).min(axis=1))
     return result
 
 

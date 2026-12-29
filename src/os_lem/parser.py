@@ -407,8 +407,21 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
     return model, warnings
 
 
+def _validate_observable_contract(data: dict[str, Any], context: str) -> None:
+    contract = data.get("observable_contract")
+    if contract is None or str(contract).strip() in ("", "raw"):
+        return
+    if str(contract).strip() == "mouth_directivity_only":
+        raise ValidationError(
+            f"{context}: observable_contract 'mouth_directivity_only' was removed. It put the piston factor for "
+            "90 degrees off axis on the axis, where there is none. Leave the line out, or write 'raw'."
+        )
+    raise ValidationError(f"{context}: unsupported observable_contract {contract!r}; only 'raw' exists")
+
+
 def _validate_spl_target(data: dict[str, Any], is_round_horn: bool, context: str) -> None:
     """A round horn has a computed field; other radiators have an assumed one."""
+    _validate_observable_contract(data, context)
     if is_round_horn:
         for key in ("radiation_space", "observable_contract"):
             if key in data:
@@ -478,6 +491,7 @@ def _validate_observation_references(model: NormalizedModel) -> None:
                 raise ValidationError(f"Observation {obs.id!r} references missing observation target")
 
         elif otype == "spl_sum":
+            _validate_observable_contract(data, f"Observation {obs.id!r}")
             if "radiation_space" in data:
                 _validate_radiation_space_field(data["radiation_space"], f"observation {obs.id!r}")
             terms = data.get("terms")

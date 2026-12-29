@@ -14,10 +14,25 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .constants import P_REF
+
 if TYPE_CHECKING:
     from .api import SimulationResult
 
-_DECIMAL_COMMA = re.compile(r"[+-]?\d+(,\d+)?([eE][+-]?\d+)?")
+_POINT = re.compile(r"[+-]?(?:(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|(?:nan|inf)\b)", re.IGNORECASE)
+_COMMA = re.compile(r"[+-]?\d+(?:,\d+)?(?:e[+-]?\d+)?", re.IGNORECASE)
+_STARTS_A_NUMBER = re.compile(r"[+-]?(?:[.,]?\d|(?:nan|inf)\b)", re.IGNORECASE)
+_FORMATS = tuple(  # separator, number
+    (re.compile(separator), number)
+    for separator, number in (
+        (r"\s+", _POINT),
+        (r"\s+", _COMMA),
+        (r"\s*;\s*", _POINT),
+        (r"\s*;\s*", _COMMA),
+        (r"\s*,\s*", _POINT),
+        (r"\s*,\s+", _COMMA),
+    )
+)
 
 
 @dataclass(frozen=True)
@@ -27,85 +42,145 @@ class ResponseData:
     phase_deg: np.ndarray | None
 
     @property
-    def complex_values(self) -> np.ndarray:
-        """magnitude * exp(j*phase). For SPL, convert dB to pascal first."""
+    def pressure_rms_pa(self) -> np.ndarray:
+        """Complex RMS pressure, if the file holds dB SPL (re 20 uPa RMS)."""
+        return P_REF * 10.0 ** (self.magnitude / 20.0) * self._phase_factor()
+
+    @property
+    def impedance_ohm(self) -> np.ndarray:
+        """Complex impedance, if the file holds ohms."""
+        return self.magnitude * self._phase_factor()
+
+    def _phase_factor(self) -> np.ndarray:
         if self.phase_deg is None:
             raise ValueError("the file has no phase")
-        return self.magnitude * np.exp(1j * np.deg2rad(self.phase_deg))
+        return np.exp(1j * np.deg2rad(self.phase_deg))
 
 
-def _fields(line: str) -> list[str]:
-    """Split a line on tabs, spaces, semicolons or commas; a comma may be the decimal mark."""
-    if ";" in line:
-        return [t.replace(",", ".") for t in re.split(r"[;\s]+", line.strip()) if t]
-    tokens = line.split()
-    if len(tokens) > 1 and "." not in line and all(_DECIMAL_COMMA.fullmatch(t) for t in tokens[:2]):
-        return [t.replace(",", ".") for t in tokens]
-    return [t for t in re.split(r"[,\s]+", line.strip()) if t]
+def is_number(word: str) -> bool:
+    return _POINT.fullmatch(word) is not None
 
 
-def _number(token: str) -> float | None:
-    try:
-        return float(token)
-    except ValueError:
-        return None
+def _numbers(line: str, separator: re.Pattern, number: re.Pattern) -> tuple[list[float], str] | None:
+    """The numbers a line starts with and the comment behind them, or None if
+    the line does not fit this format. A comment never starts like a number."""
+    values, rest = [], line.strip()
+    while found := number.match(rest):
+        values.append(float(found.group().replace(",", ".")))
+        rest = rest[found.end() :]
+        gap = separator.match(rest)
+        if gap is None:
+            if rest and rest[0] not in " \t,;":
+                return None
+            break
+        rest = rest[gap.end() :]
+    comment = rest.strip(" \t,;")
+    return None if _STARTS_A_NUMBER.match(comment) else (values, comment)
+
+
+def read_rows(
+    path: str | Path, lines: list[tuple[int, str]], columns: tuple[int, ...], expected: str
+) -> tuple[list[list[float]], list[str]]:
+    """Numbers and comments of numbered data lines.
+
+    One separator and one decimal mark must fit every line. Anything else is
+    refused, and so is a file that can be read in two ways.
+    """
+    readings: dict = {form: [] for form in _FORMATS}
+    for count, line in lines:
+        fits = {form: _numbers(line, *form) for form in readings}
+        fits = {form: row for form, row in fits.items() if row is not None and len(row[0]) in columns}
+        if not fits:
+            raise ValueError(
+                f"{path}, line {count}: expected {expected}, with one separator and one decimal mark, got {line!r}"
+            )
+        fits = {form: row for form, row in fits.items() if all(len(row[0]) == len(r[0]) for r in readings[form][:1])}
+        if not fits:
+            raise ValueError(f"{path}, line {count}: the number of columns changes")
+        readings = {form: readings[form] for form in fits}
+        for form, row in fits.items():
+            readings[form].append(row)
+    first, *others = readings.values()
+    if any(other != first for other in others):
+        raise ValueError(f"{path}: the commas can be read in two ways, as separator or as decimal mark")
+    return [values for values, _ in first], [comment for _, comment in first]
 
 
 def read_response(path: str | Path) -> ResponseData:
     """Read FRD, ZMA or a REW / AKABAK text export.
 
     Lines that do not start with a number are headers or comments and are skipped.
+    Text behind the numbers of a line is a comment.
     """
-    rows: list[list[float]] = []
+    lines: list[tuple[int, str]] = []
+    header = ""
     # Headers may hold degree signs in an old code page; the data is ASCII.
     for count, line in enumerate(Path(path).read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
-        fields = _fields(line)
-        if not fields or _number(fields[0]) is None:
-            continue
-        values: list[float] = []
-        for token in fields[:3]:
-            value = _number(token)
-            if value is None:
-                break
-            values.append(value)
-        if len(values) < 2:
-            raise ValueError(f"{path}, line {count}: expected frequency and magnitude, got {line!r}")
-        if rows and len(values) != len(rows[0]):
-            raise ValueError(f"{path}, line {count}: the number of columns changes")
-        rows.append(values)
-    if not rows:
+        # Above the data a line may start with a date; between the data that is a damaged number.
+        first = re.split(r"[\s;,]", line.strip())[0]
+        if is_number(first) or (lines and _STARTS_A_NUMBER.match(first)):
+            lines.append((count, line))
+        elif not lines and line.strip():
+            header = line
+    if not lines:
         raise ValueError(f"{path}: no data lines")
+    rows, comments = read_rows(path, lines, (2, 3), "frequency and magnitude, and at most a phase")
     table = np.array(rows)
-    if not np.isfinite(table[:, :2]).all() or np.any(table[:, 0] < 0) or np.any(np.diff(table[:, 0]) <= 0):
+    if not np.isfinite(table).all() or np.any(table[:, 0] < 0) or np.any(np.diff(table[:, 0]) <= 0):
         raise ValueError(f"{path}: values must be finite and frequencies must increase")
+    if table.shape[1] == 2 and "phase" in header.lower() and any(comments):
+        raise ValueError(f"{path}: the header names a phase, but {next(filter(None, comments))!r} is not a number")
     return ResponseData(table[:, 0], table[:, 1], table[:, 2] if table.shape[1] == 3 else None)
+
+
+_FRD_HEADER = "* Freq(Hz)\tSPL(dB)\tPhase(deg)"
+_ZMA_HEADER = "* Freq(Hz)\tZ(ohm)\tPhase(deg)"
 
 
 def write_frd(path: str | Path, frequency_hz, spl_db, phase_deg) -> None:
     """SPL in dB re 20 uPa RMS and phase in degrees."""
-    _write_table(path, "Freq(Hz)\tSPL(dB)\tPhase(deg)", frequency_hz, spl_db, phase_deg)
+    _write_table(path, _FRD_HEADER, frequency_hz, spl_db, phase_deg)
 
 
 def write_zma(path: str | Path, frequency_hz, impedance_ohm) -> None:
     """Complex electrical impedance, written as ohm and degrees."""
     z = np.asarray(impedance_ohm, dtype=complex)
-    _write_table(path, "Freq(Hz)\tZ(ohm)\tPhase(deg)", frequency_hz, np.abs(z), np.angle(z, deg=True))
+    _write_table(path, _ZMA_HEADER, frequency_hz, np.abs(z), np.angle(z, deg=True))
 
 
 def _write_table(path: str | Path, header: str, *columns) -> None:
+    Path(path).write_text(_table_text(header, "\t", *columns), encoding="ascii")
+
+
+def _table_text(header: str, separator: str, *columns) -> str:
     table = [np.asarray(c, dtype=float) for c in columns]
     if any(c.ndim != 1 or len(c) != len(table[0]) for c in table):
         raise ValueError("columns must be one-dimensional and of equal length")
-    lines = [f"* {header}"] + ["\t".join(f"{v:.10g}" for v in row) for row in zip(*table)]
-    Path(path).write_text("\n".join(lines) + "\n", encoding="ascii")
+    if len(table[0]) == 0:
+        raise ValueError("an empty table is not written")
+    if not all(np.isfinite(c).all() for c in table):
+        raise ValueError("values must be finite")
+    _require_increasing(table[0])
+    # repr is the shortest text that reads back as exactly the same number.
+    rows = zip(*(c.tolist() for c in table))
+    return "\n".join([header, *(separator.join(map(repr, row)) for row in rows)]) + "\n"
+
+
+def _require_increasing(axis: np.ndarray) -> None:
+    if not np.all(np.isfinite(axis)) or np.any(axis < 0) or np.any(np.diff(axis) <= 0):
+        raise ValueError("frequencies (or positions) must be finite, not negative and increasing")
 
 
 def write_bundle(result: SimulationResult, directory: str | Path) -> list[Path]:
     """Write every observation of a result to a folder, with a summary.json.
 
-    SPL goes to FRD (with the phase of the pressure, time of flight included),
-    input impedance to ZMA, everything else to CSV. Velocity, displacement,
-    pressure and flow are RMS. Existing files of the same name are replaced.
+    SPL goes to FRD with the phase of the pressure: a radiator's is without the
+    time of flight to the microphone (as in AKABAK's exports), a round horn's
+    includes it (see ``summed_radiator_observation_pressure`` for sums). SPL is
+    floored at -506 dB, where the phase means nothing.
+    Input impedance goes to ZMA, everything else to CSV. Velocity, displacement,
+    pressure and flow are RMS. Existing files of the same name are replaced;
+    if any value cannot be written, no file is.
     """
     from . import __version__
     from .api import LineProfileResult
@@ -114,22 +189,22 @@ def write_bundle(result: SimulationResult, directory: str | Path) -> list[Path]:
     for name in result.series:
         if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_ .-]*", name) or names.count(name.lower()) > 1:
             raise ValueError(f"observation id {name!r} cannot be used as a file name")
-    directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
+    _require_increasing(np.asarray(result.frequencies_hz))
 
+    texts: dict[str, str] = {}
     f = result.frequencies_hz
     observations = {}
     for name, series in result.series.items():
         kind, unit = result.observation_types[name], result.units[name]
         entry = {"type": kind, "unit": unit}
         if kind in ("spl", "spl_sum"):
-            path = directory / f"{name}.frd"
-            write_frd(path, f, series, np.angle(result.pressure_rms_pa(name), deg=True))
+            file = f"{name}.frd"
+            texts[file] = _table_text(_FRD_HEADER, "\t", f, series, np.angle(result.pressure_rms_pa(name), deg=True))
         elif kind == "input_impedance":
-            path = directory / f"{name}.zma"
-            write_zma(path, f, series)
+            file = f"{name}.zma"
+            texts[file] = _table_text(_ZMA_HEADER, "\t", f, np.abs(series), np.angle(series, deg=True))
         else:
-            path = directory / f"{name}.csv"
+            file = f"{name}.csv"
             if isinstance(series, LineProfileResult):
                 axis, x, values = "x_m", series.x_m, series.values
                 entry["frequency_hz"] = series.frequency_hz
@@ -142,25 +217,23 @@ def write_bundle(result: SimulationResult, directory: str | Path) -> list[Path]:
             else:
                 header = f"{axis},{kind}_{unit_name}"
                 columns = [x, values]
-            np.savetxt(path, np.column_stack(columns), delimiter=",", header=header, comments="", fmt="%.10g")
-        entry["file"] = path.name
+            texts[file] = _table_text(header, ",", *columns)
+        entry["file"] = file
         observations[name] = entry
 
-    summary = directory / "summary.json"
-    summary.write_text(
-        json.dumps(
-            {
-                "os_lem_version": __version__,
-                "phase_convention": "exp(+j*omega*t), degrees",
-                "frequencies_hz": f.tolist(),
-                "observations": observations,
-                "warnings": list(result.warnings),
-                "model": result.model_dict,
-            },
-            indent=2,
-            default=lambda value: value.tolist(),  # numpy numbers and arrays
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    return [directory / entry["file"] for entry in observations.values()] + [summary]
+    summary = {
+        "os_lem_version": __version__,
+        "phase_convention": "exp(+j*omega*t), degrees",
+        "frequencies_hz": f.tolist(),
+        "observations": observations,
+        "warnings": list(result.warnings),
+        "model": result.model_dict,
+    }
+    # numpy numbers and arrays become plain ones
+    texts["summary.json"] = json.dumps(summary, indent=2, default=lambda value: value.tolist()) + "\n"
+
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    for file, text in texts.items():
+        (directory / file).write_text(text, encoding="utf-8")
+    return [directory / file for file in texts]
