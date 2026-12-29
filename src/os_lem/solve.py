@@ -896,22 +896,16 @@ def radiator_observation_pressure(
     node_pressures = sweep.pressures[:, element.node_a]
     observation_pressure = np.empty(len(sweep.frequency_hz), dtype=np.complex128)
 
-    use_driver_front_kinematics = element.node_a == system.driver_front_index
     directivity_area_m2 = payload.area_m2
     if contract == "mouth_directivity_only":
-        if use_driver_front_kinematics:
+        if element.node_a == system.driver_front_index:
             raise ValueError("observable_contract='mouth_directivity_only' is only supported for passive mouth/port radiators")
         directivity_area_m2 = _validate_mouth_observable_area_consistency(system, element, payload)
 
     for idx, (omega, node_pressure) in enumerate(zip(sweep.omega_rad_s, node_pressures, strict=True)):
-        if use_driver_front_kinematics:
-            # Driver-front radiator follows the diaphragm kinematics directly.
-            q_rad = sweep.cone_velocity[idx] * payload.area_m2
-        else:
-            # Passive mouth / port / terminus radiators must use the local
-            # acoustic-node state, not the driver cone velocity.
-            z_rad = radiator_impedance(payload.model, float(omega), payload.area_m2)
-            q_rad = node_pressure / z_rad
+        # The flow that leaves through this radiator. On the driver's node it is
+        # not the cone flow when a chamber or a duct shares that node.
+        q_rad = node_pressure / radiator_impedance(payload.model, float(omega), payload.area_m2)
         h_q = _radiator_observation_transfer(payload.model, float(omega), distance_m, radiation_space)
         p_obs = h_q * q_rad
         if contract == "mouth_directivity_only":

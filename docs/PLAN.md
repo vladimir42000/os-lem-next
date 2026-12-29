@@ -10,16 +10,7 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 1
-
-**1. Correct the pipe-end radiators.** [Opus, high effort] `_z_pade` in `elements/radiator.py` has a sign error:
-the numerator needs `- d2*x*x` (from Z = (1+R)/(1-R), Silva et al. 2009, arXiv 0811.3625).
-`flanged_piston` and `unflanged_piston` have 2.3 and 2.8 times too much low-frequency
-radiation resistance, and a negative one at high ka. POC2 and POC3 do not use them.
-Also: a radiator on the driver's front node takes its SPL from cone velocity times its own
-area, which is wrong when a chamber shares that node or the area is not Sd.
-Done when: resistance tends to (ka)^2/2 and (ka)^2/4, stays positive up to ka = 30, and a
-radiator behind a front chamber gives the SPL of a zero-length round horn at low ka.
+Tasks merged since the last review: 2
 
 **2. Horn profiles.** [Sonnet, medium effort] Le Cleac'h, hyperbolic (Salmon family), OS-SE and R-OSSE, as one
 geometry module used by both the 1D and the round solver.
@@ -88,6 +79,11 @@ one `unit_solution(frequency)` that gives the source impedance and the field.
 **Existing tools** (surveyed December 2026)
 - Boundary Lab / BEAT Engine: coupled BEM-FEM-LEM desktop tool, GPL, solver in Julia.
 - NGSolve has built-in BEM since August 2025; bempp-cl is the older Python BEM library.
+
+**Pipe ends**
+- The paper behind our pipe-end radiators (arXiv 0811.3625, eqs. 21-22) also has a fit within
+  2 % up to ka = 3. It is not causal, which a frequency-domain solver does not need. Its
+  behaviour above ka = 3.83 has to be checked first.
 
 **Compression drivers**
 - Thiele-Small values do not describe phase plug and rear chamber. Fit those to an

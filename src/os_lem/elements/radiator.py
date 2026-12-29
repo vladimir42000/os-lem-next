@@ -47,10 +47,14 @@ def _z_baffled(ka: float) -> complex:
 
 
 def _z_pade(ka: float, *, n1: float, d1: float, d2: float) -> complex:
-    x = ka
-    num = 1j * (d1 - n1) * x + d2 * x * x
-    den = 2.0 + 1j * (d1 + n1) * x - d2 * x * x
-    return num / den
+    """Open pipe end, normalized by rho*c/area: Z = (1 + R) / (1 - R) with
+    R = -(1 + n1*s) / (1 + d1*s + d2*s^2), s = j*ka.
+
+    Silva et al. 2009, arXiv 0811.3625, fitted up to ka = 3.83, where the first
+    higher mode of the pipe starts to propagate. Beyond that it is extrapolated.
+    """
+    s = 1j * ka
+    return ((d1 - n1) * s + d2 * s * s) / (2.0 + (d1 + n1) * s + d2 * s * s)
 
 
 def radiator_impedance(model: str, omega: float, area_m2: float) -> complex:

@@ -1,6 +1,9 @@
 import math
 
 import numpy as np
+import pytest
+from scipy.integrate import quad
+from scipy.special import i1e, j1, k1e, y1
 
 from os_lem.constants import C0, PI, RHO0, Z0
 from os_lem.elements.radiator import (
@@ -9,6 +12,7 @@ from os_lem.elements.radiator import (
     radiator_impedance,
     radiator_observation_transfer,
 )
+from os_lem.round_horn import horn_body, solve_round_body
 
 
 def _area_for_ka_target(ka: float, omega: float) -> float:
@@ -107,3 +111,62 @@ def test_on_axis_circular_piston_directivity_is_finite_and_not_greater_than_unit
     assert np.isfinite(directivity.imag)
     assert abs(directivity.imag) < 1e-12
     assert abs(directivity) <= 1.0 + 1e-12
+
+
+def _pipe_end(model: str, ka: float) -> complex:
+    """Our impedance divided by rho*c/area."""
+    area = 1e-3
+    return radiator_impedance(model, ka * C0 / piston_radius_from_area(area), area) * area / Z0
+
+
+def _levine_schwinger(ka: float) -> tuple[float, float]:
+    """Exact |R| and end correction / radius of a thin unflanged pipe, ka < 3.83.
+
+    Levine and Schwinger 1948, with x = ka*sin(t) and x = ka*sinh(t).
+    """
+    def phase(t):
+        x = ka * np.sin(t)
+        return np.arctan2(j1(x), -y1(x)) / np.sin(t)
+
+    def near(t):
+        x = ka * np.sin(t)
+        return np.log(np.pi * j1(x) * np.hypot(j1(x), y1(x))) / np.sin(t)
+
+    def far(t):
+        x = ka * np.sinh(t)
+        return -np.log(2 * i1e(x) * k1e(x)) / np.sinh(t)
+
+    modulus = np.exp(-2 / np.pi * quad(phase, 0, np.pi / 2)[0])
+    return modulus, (quad(near, 0, np.pi / 2)[0] + quad(far, 0, 40, limit=400)[0]) / (np.pi * ka)
+
+
+def _flanged_pipe_from_field_solver(ka: float) -> tuple[float, float]:
+    """|R| and end correction / radius of a baffled pipe, seen from its far end."""
+    radius, length = 0.03, 0.09
+    k = ka / radius
+    body = horn_body([(0, radius), (length, radius)])
+    z = solve_round_body(body, k * C0 / (2 * np.pi)).source_impedance_normalized
+    t = 1j * np.tan(k * length)
+    return _reflection((z - t) / (1 - z * t), ka)
+
+
+def _reflection(z: complex, ka: float) -> tuple[float, float]:
+    r = (z - 1) / (z + 1)
+    return abs(r), -np.angle(-r) / (2 * ka)
+
+
+@pytest.mark.parametrize("ka", [0.1, 0.5, 1.0, 1.5, 2.0])
+@pytest.mark.parametrize(
+    "model,reference",
+    [("unflanged_piston", _levine_schwinger), ("flanged_piston", _flanged_pipe_from_field_solver)],
+)
+def test_pipe_end_is_as_accurate_as_published(model, reference, ka):
+    """Silva et al. 2009 state less than 8 % error in |R| and end correction up to ka = 2."""
+    np.testing.assert_allclose(_reflection(_pipe_end(model, ka), ka), reference(ka), rtol=0.08)
+
+
+@pytest.mark.parametrize("model,divisor", [("flanged_piston", 2), ("unflanged_piston", 4)])
+def test_pipe_end_resistance_has_the_exact_limit_and_stays_positive(model, divisor):
+    assert _pipe_end(model, 0.01).real == pytest.approx(0.01**2 / divisor, rel=2e-3)
+    resistance = [_pipe_end(model, ka).real for ka in np.geomspace(1e-3, 30, 500)]
+    assert min(resistance) > 0
