@@ -15,11 +15,21 @@ import numpy as np
 from .assemble import AssembledElement, AssembledSystem, assemble_system
 from .elements.duct import duct_admittance
 from .elements.radiator import radiator_impedance
-from .model import DuctElement, NormalizedModel, Observation, RadiatorElement, Waveguide1DElement
+from .constants import P_REF
+from .model import (
+    DuctElement,
+    NormalizedModel,
+    Observation,
+    RadiatorElement,
+    RoundHornElement,
+    Waveguide1DElement,
+)
 from .parser import normalize_model
 from .units import parse_value
 from .solve import (
     SolvedFrequencySweep,
+    round_horn_pressure,
+    round_horn_volume_velocity,
     radiator_observation_pressure,
     radiator_spl,
     solve_frequency_point,
@@ -94,6 +104,13 @@ class SimulationResult:
     def get_series(self, observation_id: str) -> np.ndarray | LineProfileResult:
         return self.series[observation_id]
 
+    def polar_spl_db(self, round_horn_id: str, angles_deg, distance_m: float = 1.0) -> np.ndarray:
+        """SPL of a round horn, shape (frequencies, angles); 0 degrees is on axis.
+
+        The microphone moves on a circle around the centre of the mouth.
+        """
+        return _spl_db(round_horn_pressure(self.sweep, self.system, round_horn_id, angles_deg, distance_m))
+
     def _first_series_for_type(self, obs_type: str) -> np.ndarray | None:
         for obs_id, current_type in self.observation_types.items():
             if current_type == obs_type:
@@ -138,6 +155,10 @@ def run_simulation(model_dict: Mapping[str, Any], frequencies_hz: Sequence[float
         units=units,
         observation_types=observation_types,
     )
+
+
+def _spl_db(pressure_rms_pa: np.ndarray) -> np.ndarray:
+    return 20.0 * np.log10(np.maximum(np.abs(pressure_rms_pa), 1.0e-30) / P_REF)
 
 
 def _evaluate_supported_observations(
@@ -185,6 +206,9 @@ def _evaluate_observation(
     if otype == "spl":
         target = str(data["target"])
         distance_m = _parse_distance_m(data.get("distance", 1.0))
+        if "angle_deg" in data:
+            angle = parse_value(data["angle_deg"])
+            return _spl_db(round_horn_pressure(sweep, system, target, angle, distance_m)[:, 0]), "dB"
         radiation_space = _resolve_radiation_space(model, data.get("radiation_space"))
         observable_contract = _resolve_observable_contract(data.get("observable_contract"))
         return radiator_spl(
@@ -246,7 +270,15 @@ def _evaluate_observation(
         # including its radiation, distance and coherent-sum conventions.
         target_observation = next(o for o in model.observations if o.id == target_id)
         target_data = target_observation.data
-        if target_observation.type == "spl":
+        if "angle_deg" in target_data:
+            target_series = round_horn_pressure(
+                sweep,
+                system,
+                str(target_data["target"]),
+                parse_value(target_data["angle_deg"]),
+                _parse_distance_m(target_data.get("distance", 1.0)),
+            )[:, 0]
+        elif target_observation.type == "spl":
             target_series = radiator_observation_pressure(
                 sweep,
                 system,
@@ -320,6 +352,16 @@ def _evaluate_element_observation(
         if quantity == "element_particle_velocity":
             values = values / payload.area_m2
             return values, "m/s"
+        return values, "m^3/s"
+
+    if element.kind == "round_horn":
+        if location is not None:
+            raise ValueError(f"{quantity} does not accept location for round_horn target {target!r}")
+        payload = element.payload
+        assert isinstance(payload, RoundHornElement)
+        values = round_horn_volume_velocity(sweep, element)
+        if quantity == "element_particle_velocity":
+            return values / payload.throat_area_m2, "m/s"
         return values, "m^3/s"
 
     if element.kind == "waveguide_1d":

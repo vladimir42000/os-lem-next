@@ -11,6 +11,7 @@ Needs NGSolve: pip install "os-lem[fem]"
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Sequence
 
 import numpy as np
@@ -221,3 +222,13 @@ def solve_round_body(
         _radius_m=float(radius),
         _coefficients=np.conj(coefficients) * velocity_rms_m_s,
     )
+
+
+@lru_cache(maxsize=4096)
+def unit_velocity_solution(body: RoundBody, frequency_hz: float) -> RoundSolution:
+    """Remembered ``solve_round_body`` at 1 m/s RMS.
+
+    The field does not depend on the driver, so changing a driver or a chamber
+    costs no new field solution.
+    """
+    return solve_round_body(body, frequency_hz)

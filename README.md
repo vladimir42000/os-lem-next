@@ -18,5 +18,9 @@ Round horns, free-standing or baffled, up to 30 kHz:
 python examples/round_horn.py picture.png
 ```
 
+A driver with rear volume and front chamber on such a horn is an ordinary model file,
+[examples/driven_round_horn.yaml](examples/driven_round_horn.yaml); polar curves come from
+`result.polar_spl_db("horn", angles)`.
+
 Install with `pip install -e ".[dev]"` and test with `python -m pytest`.
 See [docs/STATUS.md](docs/STATUS.md) for what works and what comes next.
