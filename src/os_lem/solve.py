@@ -17,6 +17,7 @@ from .assemble import (
     AssembledSystem,
 )
 from .constants import C0, P_REF, RHO0
+from .errors import ValidationError
 from .elements.duct import duct_admittance
 from .elements.radiator import (
     default_radiation_space_for_model,
@@ -157,7 +158,17 @@ def _waveguide_segments(omega: float, payload: Waveguide1DElement) -> tuple[comp
         payload.segments,
         profile=payload.profile,
     )
-    return propagation_and_impedance(omega, areas, float(payload.loss or 0.0), payload.flow_resistivity)
+    gamma, zc = propagation_and_impedance(omega, areas, float(payload.loss or 0.0), payload.flow_resistivity)
+    # Per metre a line absorbs Re(gamma Zc) |flow|^2 + Re(gamma / Zc) |pressure|^2. The stuffing
+    # law is a fit to measurements; extended to very low frequencies it makes this negative.
+    if np.any((gamma * zc).real < 0) or np.any((gamma / zc).real < 0):
+        raise ValidationError(
+            f"waveguide_1d {payload.id!r}: at {omega / (2 * np.pi):.6g} Hz the stuffing model gives out power instead "
+            f"of absorbing it. With flow_resistivity {payload.flow_resistivity:g} Pa s/m2 and no other loss it can be "
+            f"used from about {8.06e-4 * payload.flow_resistivity:.3g} Hz up: raise the lowest frequency or lower "
+            "the resistivity."
+        )
+    return gamma, zc
 
 
 def _waveguide_wave_response(omega: float, payload: Waveguide1DElement) -> np.ndarray:
