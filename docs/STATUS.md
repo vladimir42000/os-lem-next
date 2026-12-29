@@ -3,6 +3,16 @@
 ## Works
 - General LEM and 1D waveguide networks: volumes, ducts, waveguides, radiators, one driver.
 - Profiles: conical, exponential, tractrix. Experimental stuffing (Miki model).
+- Horn shapes (`os_lem.profiles`): hyperbolic (Salmon), Le Cleac'h, OS-SE, R-OSSE, written
+  in YAML as `profile: {shape: ...}` for `round_horn` and `waveguide_1d`
+  (`examples/r_osse_horn.yaml`). `outside: {thickness: 5 mm}` closes a free-standing horn.
+  - R-OSSE: the author's sample is 260.0 mm wide and 77.7 mm long (paper: 260, just under 80).
+  - Hyperbolic: 1D throat impedance within 0.2 % of the exact solution, T = 0 to 3.
+  - Le Cleac'h: rebuilt wavefronts carry the Salmon area within 0.2 %. Axial length against
+    six published horns: within 2 % (the two smallest, given in whole mm: 4 %). Mouth size
+    against Le Cleac'h's own figures and radius rule: within 4 %.
+  - OS-SE: reduces to the oblate spheroid; throat angle and termination follow the formula.
+  - R-OSSE sample, free-standing, 100 Hz to 30 kHz: no visible change at higher solver order.
 - Checked against AKABAK and Hornresp on two cabinets (POC2, POC3) and an exact cone.
 - Round horns and radiators (`os_lem.round_horn`): free-standing or in an infinite
   baffle, 20 Hz to 30 kHz, throat impedance and polar response. Checked against a
@@ -35,6 +45,15 @@
   by 1 % (flanged) and 3 % (unflanged) at ka = 1, 4 % and 8 % at ka = 2, 9 % and 15 % at 3.5.
 - The round-horn solver puts the reactance of a sharp-edged pipe end 1 % low at low ka.
   Raising `order` reduces this slowly.
+- Le Cleac'h has no published closed formula. Ours is the exact equidistant-wavefront
+  construction; it has not been compared point by point with Hornresp or his spreadsheet.
+- The OS-SE and R-OSSE formulas were read from a text extraction of the author's PDFs;
+  square-root extents were restored by hand. The R-OSSE sample size agrees; OS-SE has no
+  published size to check.
+- A horn whose wall turns back in z has no 1D model (the R-OSSE sample). Le Cleac'h does,
+  because its area is defined on the wavefronts.
+- The `tractrix` 1D profile is a tractrix stretched to fit given ends, against the naming
+  rule in CLAUDE.md. For the next review.
 - Nothing has been compared with a measured loudspeaker yet.
 
 ## Decisions

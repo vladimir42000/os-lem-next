@@ -1,0 +1,34 @@
+# The R-OSSE sample waveguide of its author (at-horns.eu) on an illustrative small driver.
+# Other shapes: hyperbolic, le_cleach, os_se (parameters in os_lem/profiles.py).
+meta:
+  name: r_osse_horn
+
+driver:
+  id: drv1
+  model: em_explicit
+  Re: 6 ohm
+  Le: 0.1 mH
+  Bl: 8
+  Mms: 0.001
+  Cms: 5e-5
+  Rms: 0.5
+  Sd: 15 cm2
+  source_voltage_rms: 2.83
+  node_front: front
+  node_rear: rear
+
+elements:
+  - {id: rear_volume, type: volume, node: rear, value: 0.1 l}
+  - {id: front_chamber, type: volume, node: front, value: 0.001 l}
+  - id: horn
+    type: round_horn
+    node: front
+    profile: {shape: r_osse, mouth_radius: 130 mm, throat_radius: 12.7 mm, coverage_angle_deg: 39,
+              throat_angle_deg: 7.5, k: 1.8, r: 0.3, m: 0.8, b: 0.3, q: 3.7}
+    # free-standing: a straight back, this far behind the lip
+    outside: {thickness: 5 mm}
+
+observations:
+  - {id: zin, type: input_impedance, target: drv1}
+  - {id: spl_axis, type: spl, target: horn, distance: 1 m}
+  - {id: spl_30deg, type: spl, target: horn, distance: 1 m, angle_deg: 30}
