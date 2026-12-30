@@ -4,7 +4,8 @@ Area profiles, with x running from node_a (0) to node_b (length):
 
 - conical:     radius is linear in x
 - exponential: log(area) is linear in x
-- tractrix:    tractrix contour stretched to the given end radii and length
+- stretched_tractrix: the tractrix through the given end radii, stretched in x to the given
+  length. It is a tractrix only if that length is the tractrix's own.
 
 A profile may also be a table of (x, radius) points from ``os_lem.profiles``;
 the radius is linear between them.
@@ -42,12 +43,22 @@ def propagation_and_impedance(omega, area_m2, loss_np_per_m=0.0, flow_resistivit
     return gamma, zc
 
 
-PROFILES = ("conical", "exponential", "tractrix")
+PROFILES = ("conical", "exponential", "stretched_tractrix")
 
 
-def _tractrix_radius(radius_start_m: float, radius_end_m: float, fraction: float) -> float:
+def check_profile_name(profile: str) -> None:
+    if profile == "tractrix":
+        raise ValueError(
+            "profile 'tractrix' is now called 'stretched_tractrix': it is a tractrix stretched to the given "
+            "length, not a true one. Same shape and results under the new name"
+        )
+    if profile not in PROFILES:
+        raise ValueError(f"profile {profile!r} is not supported; expected one of {', '.join(PROFILES)}")
+
+
+def _stretched_tractrix_radius(radius_start_m: float, radius_end_m: float, fraction: float) -> float:
     if radius_end_m < radius_start_m:
-        raise ValueError("tractrix profile requires area_end_m2 >= area_start_m2")
+        raise ValueError("stretched_tractrix requires area_end_m2 >= area_start_m2")
     if radius_start_m == radius_end_m:
         return radius_start_m
 
@@ -72,8 +83,8 @@ def area_at_position(
     profile: str | tuple[tuple[float, float], ...] = "conical",
 ) -> float:
     """Cross-section area at x_m; positions outside the line are clamped to its ends."""
-    if isinstance(profile, str) and profile not in PROFILES:
-        raise ValueError(f"unsupported waveguide_1d profile {profile!r}; expected one of {PROFILES}")
+    if isinstance(profile, str):
+        check_profile_name(profile)
     if length_m <= 0.0:
         raise ValueError("length_m must be > 0")
     if area_start_m2 <= 0.0 or area_end_m2 <= 0.0:
@@ -95,7 +106,7 @@ def area_at_position(
     if profile == "conical":
         radius = r_start + (r_end - r_start) * fraction
     else:
-        radius = _tractrix_radius(r_start, r_end, fraction)
+        radius = _stretched_tractrix_radius(r_start, r_end, fraction)
     return float(math.pi * radius * radius)
 
 
