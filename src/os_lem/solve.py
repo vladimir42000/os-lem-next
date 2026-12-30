@@ -657,15 +657,6 @@ def radiator_observation_pressure(
     return observation_pressure
 
 
-def _coerce_distance_m(value: Any) -> float:
-    if isinstance(value, str):
-        text = value.strip()
-        if text.endswith(" m"):
-            return float(text[:-2].strip())
-        return float(text)
-    return float(value)
-
-
 def summed_radiator_observation_pressure(
     sweep: SolvedFrequencySweep,
     system: AssembledSystem,
@@ -675,7 +666,7 @@ def summed_radiator_observation_pressure(
 ) -> np.ndarray:
     """Return the complex summed far-field pressure for a bounded radiator set.
 
-    Each term must provide ``target`` and may optionally override ``distance``
+    Each term must provide ``target`` and may optionally override ``distance`` (m)
     and ``radiation_space``. Parent defaults are used when a term omits one of
     those fields.
     """
@@ -683,7 +674,7 @@ def summed_radiator_observation_pressure(
     total = np.zeros(len(sweep.frequency_hz), dtype=np.complex128)
     for term in radiator_terms:
         target = str(term["target"])
-        distance_m = _coerce_distance_m(term.get("distance", 1.0))
+        distance_m = float(term.get("distance", 1.0))
         term_space = term.get("radiation_space", radiation_space)
         pressure = radiator_observation_pressure(
             sweep,

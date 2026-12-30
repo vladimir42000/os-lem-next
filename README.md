@@ -32,8 +32,9 @@ Curves go out as FRD and ZMA with `write_bundle(result, "folder")`; `read_respon
 REW text exports. Their phase holds the time of flight, so they may be added; AKABAK leaves it out, so
 compare with `phase_reference_distance_m=1` for a microphone at 1 m. `read_outline_stl` and `read_outline_csv` give a round horn's outline from a file.
 
-A driver's `Mms` is the data sheet value, with the air it moves in free air; `Mmd` is the bare mass, as in
-Hornresp. `ts_classic` (Fs, Qes, Qms, Vas) assumes values measured without a baffle.
+A driver's `Mms_with_air` is the data sheet's Mms, with the air it moves in free air; `Mmd` is the bare mass, as in
+Hornresp. Plain `Mms` is refused. `ts_classic` (Fs, Qes, Qms, Vas) assumes values measured without a baffle; for
+values from a baffle add `Mmd` and `Rms`. Values take units (`Mmd: 15.2 g`, `Cms: 0.62 mm/N`); bare numbers are SI.
 
 Install with `pip install -e ".[dev]"` and test with `python -m pytest`.
 See [docs/STATUS.md](docs/STATUS.md) for what works and what comes next.

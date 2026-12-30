@@ -401,3 +401,58 @@ def test_non_waveguide_element_observable_rejects_location():
     ]
     with pytest.raises(ValidationError, match="does not accept location"):
         normalize_model(model)
+
+
+def _line(**values):
+    model = _base_model()
+    model["elements"] += [
+        {"id": "wg1", "type": "waveguide_1d", "node_a": "rear", "node_b": "mouth", "length": "20 cm",
+         "area_start": "10 cm2", "area_end": "20 cm2", "profile": "conical", **values},
+        {"id": "port", "type": "duct", "node_a": "rear", "node_b": "mouth", "length": "10 cm", "area": "10 cm2"},
+        {"id": "mouth_rad", "type": "radiator", "node": "mouth", "model": "unflanged_piston", "area": "20 cm2"},
+    ]
+    return model
+
+
+@pytest.mark.parametrize("element, key, wrong_unit", [
+    (0, "area", "132 cm"), (1, "value", "18 cm2"), (2, "length", "20 cm2"), (2, "area_start", "10 mm"),
+    (2, "area_end", "1 l"), (2, "loss", "1 m"), (2, "flow_resistivity", "5000 ohm"), (3, "length", "10 g"),
+    (3, "area", "10 Hz"),
+])
+def test_element_values_take_only_their_own_units(element, key, wrong_unit):
+    for bad in (wrong_unit, float("nan"), float("inf"), -1.0):
+        model = _line()
+        model["elements"][element][key] = bad
+        with pytest.raises((SchemaError, ValidationError), match=key):
+            normalize_model(model)
+
+
+def test_loss_and_resistivity_with_units():
+    line = normalize_model(_line(loss="0.15 Np/m", flow_resistivity="5000 Pa s/m2"))[0].waveguides[0]
+    assert (line.loss, line.flow_resistivity) == (0.15, 5000.0)
+
+
+def test_observation_values_are_read_with_units():
+    model = _base_model()
+    model["observations"] = [
+        {"id": "a", "type": "spl", "target": "front_rad", "distance": "50 cm"},
+        {"id": "b", "type": "spl_sum", "terms": [{"target": "front_rad", "distance": "2000 mm"}]},
+    ]
+    a, b = normalize_model(model)[0].observations
+    assert (a.data["distance"], b.data["terms"][0]["distance"]) == (0.5, 2.0)
+    assert model["observations"][1]["terms"][0]["distance"] == "2000 mm"  # the input is left alone
+    for bad in ("1 m2", 0, float("nan")):
+        model["observations"][0]["distance"] = bad
+        with pytest.raises((SchemaError, ValidationError), match="distance"):
+            normalize_model(model)
+
+
+def test_shape_values_take_only_their_own_units():
+    shape = {"shape": "hyperbolic", "throat_radius": "12.7 mm", "cutoff": "0.5 kHz", "t": 0.8, "length": "20 cm"}
+    model = _base_model()
+    model["elements"][0] = {"id": "h", "type": "round_horn", "node": "front", "profile": shape}
+    normalize_model(model)
+    for key, bad in (("throat_radius", "12.7 g"), ("cutoff", "500 mm"), ("t", "0.8 m"), ("length", float("nan"))):
+        model["elements"][0]["profile"] = {**shape, key: bad}
+        with pytest.raises((SchemaError, ValidationError), match=key):
+            normalize_model(model)

@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from dataclasses import dataclass
+from functools import lru_cache
+from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -171,6 +174,32 @@ def _require_increasing(axis: np.ndarray) -> None:
         raise ValueError("frequencies (or positions) must be finite, not negative and increasing")
 
 
+def _git(*arguments: str) -> str | None:
+    try:
+        run = subprocess.run(
+            ["git", "-C", str(Path(__file__).parent), *arguments], capture_output=True, text=True, timeout=10
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return run.stdout.strip() if run.returncode == 0 else None
+
+
+@lru_cache(maxsize=1)
+def source_commit() -> dict[str, str | bool | None]:
+    """The commit of the running code, and whether it was changed since; None where unknown."""
+    # A package installed inside somebody else's repository is not tracked there.
+    if _git("ls-files", "--error-unmatch", Path(__file__).name) is not None:
+        changes = _git("status", "--porcelain", "--", ".")
+        return {"commit": _git("rev-parse", "HEAD"), "changed_since": None if changes is None else bool(changes)}
+    try:
+        origin = json.loads(metadata.distribution("os-lem").read_text("direct_url.json") or "{}")
+    except (metadata.PackageNotFoundError, ValueError):
+        origin = {}
+    # Written by pip when it installs straight from a git address.
+    commit = origin.get("vcs_info", {}).get("commit_id")
+    return {"commit": commit, "changed_since": None}
+
+
 def write_bundle(
     result: SimulationResult, directory: str | Path, *, phase_reference_distance_m: float = 0.0
 ) -> list[Path]:
@@ -238,8 +267,10 @@ def write_bundle(
         entry["file"] = file
         observations[name] = entry
 
+    driver = result.model.driver
     summary = {
         "os_lem_version": __version__,
+        "os_lem_source": source_commit(),
         "phase_convention": "exp(+j*omega*t), degrees",
         "amplitudes": "RMS; dB SPL re 20 uPa RMS",
         "phase_reference_distance_m": float(phase_reference_distance_m),
@@ -249,6 +280,17 @@ def write_bundle(
         "frequencies_hz": f.tolist(),
         "observations": observations,
         "warnings": list(result.warnings),
+        "driver_used": {
+            "Mmd_bare_kg": driver.Mmd,
+            "Cms_m_per_N": driver.Cms,
+            "Rms_mechanical_N_s_per_m": driver.Rms,
+            "Bl_N_per_A": driver.Bl,
+            "Re_ohm": driver.Re,
+            "Le_H": driver.Le,
+            "Sd_m2": driver.Sd,
+            "series_resistance_ohm": driver.series_resistance_ohm,
+            "source_voltage_rms_V": driver.source_voltage_rms,
+        },
         "model": result.model_dict,
     }
     # numpy numbers and arrays become plain ones
