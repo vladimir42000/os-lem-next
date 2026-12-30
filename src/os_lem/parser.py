@@ -68,9 +68,38 @@ _RADIATOR_KEYS = {"id", "type", "node", "model", "area"}
 _ROUND_HORN_KEYS = {"id", "type", "node", "profile", "outside"}
 
 
+def load_yaml(text: str) -> Any:
+    """Like ``yaml.safe_load``, but a key given twice is refused; YAML would silently keep the last."""
+    loader = yaml.SafeLoader(text)
+    try:
+        root = loader.get_single_node()
+        if root is None:
+            return None
+        waiting, seen = [root], set()
+        while waiting:
+            node = waiting.pop()
+            if id(node) in seen or isinstance(node, yaml.ScalarNode):
+                continue
+            seen.add(id(node))
+            if isinstance(node, yaml.SequenceNode):
+                waiting += node.value
+                continue
+            lines: dict[Any, int] = {}
+            for key, value in node.value:
+                waiting += [key, value]
+                if isinstance(key, yaml.ScalarNode):
+                    line = key.start_mark.line + 1
+                    if key.value in lines:
+                        raise SchemaError(f"{key.value!r} is given twice, in lines {lines[key.value]} and {line}")
+                    lines[key.value] = line
+        return loader.construct_document(root)
+    finally:
+        loader.dispose()
+
+
 def load_model(path: str | Path) -> dict[str, Any]:
     text = Path(path).read_text(encoding="utf-8")
-    data = yaml.safe_load(text)
+    data = load_yaml(text)
     if not isinstance(data, dict):
         raise SchemaError("Top-level YAML object must be a mapping")
     return data
