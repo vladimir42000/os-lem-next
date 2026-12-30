@@ -11,6 +11,7 @@ import yaml
 from os_lem import files, read_response, run_simulation, write_bundle, write_frd, write_zma
 from os_lem.errors import SchemaError
 from os_lem.parser import load_model, load_yaml
+from os_lem.units import parse_value
 
 ROOT = Path(__file__).parents[1]
 POC3 = ROOT / "tests/reference/poc3"
@@ -215,6 +216,16 @@ def test_bundle_takes_line_profiles_and_group_delay(tmp_path):
     for name, kind in result.observation_types.items():
         if kind == "line_profile":
             assert (tmp_path / f"{name}.csv").read_text().startswith("x_m,magnitude_")
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    for given in model["observations"]:
+        if given["type"] == "line_profile":
+            assert summary["observations"][given["id"]]["frequency_hz"] == parse_value(given["frequency"], "frequency")
+    # The model leaves its segments out. With the number that the summary states, the result is the same.
+    [line] = [e for e in model["elements"] if e["type"] == "waveguide_1d"]
+    assert "segments" not in line
+    line["segments"] = summary["waveguide_segments_used"][line["id"]]
+    again = run_simulation(model, np.geomspace(20, 2000, 30))
+    np.testing.assert_array_equal(again.zin_complex_ohm, result.zin_complex_ohm)
 
 
 def test_bundle_rejects_an_id_that_leaves_the_folder(tmp_path):

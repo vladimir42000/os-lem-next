@@ -132,12 +132,12 @@ def test_group_delay_of_two_paths(frequencies):
 def test_no_group_delay_where_the_pressure_is_zero(tmp_path):
     """1 m into 2pi and 2 m into pi have equal levels, so they cancel where 1 m is half a wave. Beside
     the zeros the delay is the mean of the two, 1.5 m, plus the source's own."""
-    f = C0 / 2 * np.array([0.5, 1, 1.001, 2.2, 3])
+    f = C0 / 2 * np.array([0.5, 1, 1 + 1e-6, 1.001, 2.2, 3])
     result = _run(f, [PISTON], _spl("one", "a", 1.0), _delay("gd_one", "one"), _delay("gd", "dips"),
                   {"id": "dips", "type": "spl_sum",
                    "terms": [{"target": "a", "distance": 1.0, "radiation_space": "2pi"},
                              {"target": "a", "distance": 2.0, "radiation_space": "pi"}]})
-    null = np.array([False, True, False, False, True])
+    null = np.array([False, True, False, False, False, True])
     np.testing.assert_array_equal(np.isnan(result.series["gd"]), null)
     np.testing.assert_allclose((result.series["gd"] - result.series["gd_one"])[~null], 0.5 / C0, atol=1e-8)
     assert any(w.startswith("gd: no group delay") and "171.6, 514.8 Hz" in w for w in result.warnings)

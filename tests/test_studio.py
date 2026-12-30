@@ -13,6 +13,7 @@ import pytest
 import yaml
 from test_driven_round_horn import baffled_piston_closed_form
 from test_driven_round_horn import BL, CMS, FRONT, LE, MMD, RE, REAR, RMS, SD, VOLTAGE
+from test_outlines import OUTSIDE, PROFILE, WALL, _netgen_stl
 
 from os_lem import profiles, run_simulation, studio
 from os_lem.constants import C0
@@ -99,6 +100,13 @@ def test_saved_files_hold_the_same_result(ask):
     assert json.loads(texts["summary.json"])["phase_reference_distance_m"] == 1.0
     again = run_simulation(yaml.safe_load(texts["model.yaml"]), f)
     np.testing.assert_allclose(again.series["spl_0deg"], polar[:, 1], atol=1e-9)
+    # With the box not ticked the phase keeps the flight over the 1 m.
+    whole = zipfile.ZipFile(io.BytesIO(ask("/api/bundle", _request())[1]))
+    assert json.loads(whole.read("summary.json"))["phase_reference_distance_m"] == 0.0
+    phases = [np.loadtxt(io.StringIO(text), comments="*")[:, 2]
+              for text in (whole.read("spl_0deg.frd").decode(), texts["spl_0deg.frd"])]
+    turn = np.exp(1j * np.deg2rad(phases[0] - phases[1]))
+    np.testing.assert_allclose(turn, np.exp(-2j * np.pi * f / C0), atol=1e-6)
 
 
 def test_a_bad_input_is_named_before_the_long_part(ask):
@@ -134,9 +142,14 @@ def test_every_shape_on_the_page_is_one_the_library_knows(ask):
         assert json.loads(content)["points"][1][1] == pytest.approx(0.0127)
 
 
-def test_a_drawn_wall_passes_through_its_points():
+def test_a_drawn_wall_passes_through_its_points(ask):
     drawn = [[0, 0.0127], [0.04, 0.02], [0.08, 0.045], [0.11, 0.1]]
-    wall = np.array(studio.smooth_wall(drawn))
+    horn = {"id": "horn", "type": "round_horn", "node": "front", "profile": drawn}
+    smooth, plain = (json.loads(ask("/api/outline", {"horn": horn, "smooth": s})[1]) for s in (True, False))
+    assert plain["horn"]["profile"] == drawn and len(plain["points"]) == 1 + len(drawn)
+    wall = np.array(smooth["horn"]["profile"])
+    assert len(wall) >= studio.SMOOTH_POINTS
+    np.testing.assert_allclose(np.array(smooth["points"])[1:] - [smooth["points"][1][0], 0], wall, atol=1e-12)
     for point in drawn:
         assert np.min(np.hypot(*(wall - point).T)) < 1e-12
     assert np.all(np.diff(wall[:, 1]) > 0)
@@ -158,6 +171,21 @@ def test_files_are_read_and_errors_name_them(ask):
     assert status == 400 and answer["error"].startswith("mine.frd:")
     status, answer = upload("outline_file", "0 12.7\n100 50\n", name="h.csv", unit="mm", axis="z")
     assert answer == {"profile": [[0, 0.0127], [0.1, 0.05]], "outside": None}
+
+
+def test_an_stl_is_read_in_the_unit_and_along_the_axis_chosen(ask, tmp_path):
+    data = _netgen_stl(tmp_path / "horn.stl", WALL, axis="-x", h=4.0).read_bytes()
+    query = urlencode({"name": "Horn.STL", "unit": "cm", "axis": "-x"})  # the file is in mm: ten times too large
+    answer = json.loads(ask(f"/api/outline_file?{query}", data)[1])
+    np.testing.assert_allclose(answer["profile"][0], 10 * PROFILE[0], atol=3e-3)
+    np.testing.assert_allclose(answer["profile"][-1], 10 * PROFILE[-1], atol=3e-3)
+    np.testing.assert_allclose(answer["outside"][0], 10 * OUTSIDE[0], atol=3e-3)
+
+
+def test_the_server_listens_on_this_computer_only():
+    server = studio.make_server()
+    assert server.server_address[0] == "127.0.0.1"
+    server.server_close()
 
 
 def test_other_web_sites_cannot_use_the_server(ask):
