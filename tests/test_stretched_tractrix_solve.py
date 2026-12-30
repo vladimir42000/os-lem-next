@@ -13,7 +13,7 @@ from os_lem.solve import (
 )
 
 
-def _tractrix_model_dict() -> dict:
+def _stretched_tractrix_model_dict() -> dict:
     return {
         "driver": {
             "id": "drv1",
@@ -45,7 +45,7 @@ def _tractrix_model_dict() -> dict:
                 "length": "40 cm",
                 "area_start": "10 cm2",
                 "area_end": "50 cm2",
-                "profile": "tractrix",
+                "profile": "stretched_tractrix",
                 "segments": 12,
             },
             {
@@ -60,8 +60,8 @@ def _tractrix_model_dict() -> dict:
     }
 
 
-def test_tractrix_waveguide_path_remains_finite_and_endpoint_profile_consistent() -> None:
-    model, _ = normalize_model(_tractrix_model_dict())
+def test_stretched_tractrix_waveguide_path_remains_finite_and_endpoint_profile_consistent() -> None:
+    model, _ = normalize_model(_stretched_tractrix_model_dict())
     system = assemble_system(model)
     point = solve_frequency_point(model, system, 120.0)
 
@@ -91,7 +91,7 @@ def test_tractrix_waveguide_path_remains_finite_and_endpoint_profile_consistent(
                 model.waveguides[0].area_start_m2,
                 model.waveguides[0].area_end_m2,
                 float(x_m),
-                profile="tractrix",
+                profile="stretched_tractrix",
             )
             for x_m in particle.x_m
         ],
@@ -100,8 +100,8 @@ def test_tractrix_waveguide_path_remains_finite_and_endpoint_profile_consistent(
     np.testing.assert_allclose(particle.values, flow.values / areas)
 
 
-def test_tractrix_internal_segment_boundary_flows_match_discrete_segment_semantics() -> None:
-    model, _ = normalize_model(_tractrix_model_dict())
+def test_stretched_tractrix_internal_segment_boundary_flows_match_discrete_segment_semantics() -> None:
+    model, _ = normalize_model(_stretched_tractrix_model_dict())
     system = assemble_system(model)
     point = solve_frequency_point(model, system, 120.0)
     waveguide = model.waveguides[0]
@@ -118,7 +118,7 @@ def test_tractrix_internal_segment_boundary_flows_match_discrete_segment_semanti
         waveguide.area_start_m2,
         waveguide.area_end_m2,
         waveguide.segments,
-        profile="tractrix",
+        profile="stretched_tractrix",
     )
     for seg_idx, area_m2 in enumerate(areas[:-1]):
         Y_seg = uniform_segment_admittance(point.omega_rad_s, dx, float(area_m2))

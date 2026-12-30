@@ -10,18 +10,32 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 3 (half-wave waveguides, with the stuffing refusal; one phase
-for every pressure; the driver's moving mass). Version tag `v0.1.0`: when 4d is merged and reviewed.
+Tasks merged since the last review: 4 (half-wave waveguides, with the stuffing refusal; one phase
+for every pressure; the driver's moving mass; the tractrix name). A review is due after 4e.
+Version tag `v0.1.0`: when 4e to 4g are merged and reviewed. They come from the outside audit of PR 13.
 
-**4d. Rename `tractrix` to `stretched_tractrix`.** [Sonnet, low effort] The old name is refused with an
-error that gives the new one, not accepted as an alias: a real tractrix may take the name later, and
-old models would then change without a sign. The real one is a task of its own, when wanted.
+**4e. Driver input that cannot be misread.** [Opus, medium effort] `em_explicit`: refuse the bare key `Mms`, whose
+meaning changed on 2026-12-30, and name `Mmd` and a new unambiguous key (say `Mms_with_air`) in the error; keep an
+old file as a test. Check each unit against its quantity, driver and elements, and add g, kg, mm/N, N/A and the like.
+Finite and range checks alike in both driver models (voltage 0, NaN, negative), also for `loss`. Allow `Rms` beside
+`Mmd` in `ts_classic`, for Q measured in a baffle; test on a driver of known `Rms` whose Fs and Q are computed with
+the exact baffled-piston load. `summary.json`: bare mass used, package version and commit.
+
+**4f. Group delay that is right or says it is not.** [Opus, medium effort] A zero-pressure source must change
+nothing. Better: differentiate the phase locally (solve beside each frequency) instead of unwrapping. No value at a null.
+Tests: silent source at 0.5 m beside one at 3 m with 1 kHz steps; two paths of known delay, coarse against dense.
+
+**4g. Say when a 1D line is too coarse or a duct too long.** [Opus, medium effort] Pick the number of segments from
+the area change and the highest frequency, or warn; test an open cone against the exact spherical-wave solution (the
+present test has 400 segments and a rigid end). Warn when a `duct` reaches k*L about 0.5; test a vented box against a
+distributed port. Check stuffing at every frequency solved, for every line. `conical_line.yaml` (16 segments)
+is up to 3 dB off at its mouth near 1.9 kHz.
 
 **5. Studio, smallest useful version.** [Sonnet, medium effort] Move only what works from os-lem-studio
 (`backend/`, `frontend/`): choose or draw a round horn, enter a driver (ask for data sheet `Mms` or bare `Mmd`), see SPL,
 impedance and polar map. Use `write_bundle`, `read_response` and `read_outline_stl/csv`. First let
-`ResponseData` know whether it holds dB SPL or ohms, and let `write_bundle` leave nothing behind on
-a disk error. Show `result.warnings` where they are seen. *Needs Vladimir: ten minutes of trying it.*
+`ResponseData` know whether it holds dB SPL or ohms and which distance was taken off its phase (unknown for foreign
+files), refuse a phase column that is announced but empty, and let `write_bundle` leave nothing behind on a disk error. Show `result.warnings` where they are seen. *Needs Vladimir: ten minutes of trying it.*
 
 **6. Optimiser for round horns.** [Sonnet, medium effort] Move `adaptive.py` and `workshop.py` from os-lem-opt.
 Goal function: smooth directivity and impedance. *Needs Vladimir: what "good" means.*

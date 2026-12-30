@@ -2,7 +2,7 @@
 
 ## Works
 - General LEM and 1D waveguide networks: volumes, ducts, waveguides, radiators, one driver.
-- Profiles: conical, exponential, tractrix.
+- Profiles: conical, exponential, stretched_tractrix (stretched to the given length; the closed form within 1e-9).
 - Driver mass: the solver uses the bare mass (Mmd). `ts_classic` and a data sheet's `Mms` have the free-air
   load 8/3 rho a^3 taken off once; `Mmd` is used as given. Hornresp's Mmd and fs agree within 0.05 %.
 - Closed box in absolute values, 5 Hz to 5 kHz: impedance, excursion and complex SPL equal the exact circuit
@@ -71,8 +71,8 @@
   | largest, dB | -0.4 | -0.6 | -0.7 | -0.7 | +1.0 | +1.4 | +1.9 | +2.5 | +3.1 | |
 
   - From 60 degrees on, the largest differences are at 1.2 to 1.3 kHz, where the measurement has a
-    dip that we do not get. Unexplained. It stood on a 3 inch pipe; a 0.4 m pipe behind the
-    driver in the model only brings 3.1 dB down to 2.7. Above 2 kHz: 0.6 dB RMS or less per angle.
+    dip that we do not get. Unexplained: the 3 inch pipe it stood on, modelled 0.4 m long, only brings
+    3.1 dB down to 2.7. Above 2 kHz: 0.6 dB RMS or less per angle.
   - Above 14 kHz (not counted; the driver's phase plug acts there) we are up to 4.4 dB too wide.
   - The page does not state the centre of rotation; we took the mouth. Turning around the throat
     instead gives 0.86 dB RMS. Fitted one at a time, the centre lands within 1 mm of the mouth and the
@@ -80,28 +80,33 @@
   - Higher solver order: no change. Spherical cap as source: 0.53 instead of 0.48 dB.
 - Against the designer's own ABEC result for the ST260 (at-horns.eu, picture; our outline from his
   STEP file): far-field directivity within 0.5 dB RMS on each contour from -3 to -24 dB, 0 to 100
-  degrees, 420 Hz to 18 kHz; worst 1.6 dB at 18 kHz.
-  Checked once by hand; his geometry is not ours to copy, so no test can repeat it.
+  degrees, 420 Hz to 18 kHz; worst 1.6 dB at 18 kHz. By hand, no test: his geometry is not ours to copy.
 
 ## Known limits
 - Fs, Q and Mms are taken as measured in free air without a baffle. Measured in a large baffle, the air is
-  twice that and we take off too little (9 % of the mass in `closed_box.yaml`): give `Mmd` then.
-- `radiation_space` scales the observed pressure only, not the load on the source. Radiators have no
-  mutual radiation impedance (say, a port close to a cone).
-- `duct` is a lumped mass without end corrections, for k*L well below 1; else use `waveguide_1d`.
+  twice that and we take off too little (9 % of the mass in `closed_box.yaml`): give `Mmd` then. Qms from a baffle
+  also holds radiation loss, counted twice: impedance peak 22 % low in a made-up case (free air: loss below 0.02 %).
+- An old file with a bare mass under `Mms` runs without a warning. `Mmd: 10 mm` passes, `10 g` does not. Plan, 4e.
+- `radiation_space` scales the pressure only, not the load. Radiators have no mutual impedance (port near a cone).
+- `duct` is a lumped mass without end corrections, for k*L well below 1; else use `waveguide_1d`. No warning:
+  the port of `vented_box.yaml` is 0.7 dB low at 200 Hz, 5 at 500, 21 at 950 (total SPL within 0.2 dB).
+- 1D flares are steps of constant area, 8 unless given (64 for shapes), without a warning if too few: a cone of 25 to
+  260 mm in 0.5 m is 4 to 28 % off in throat impedance with 8, 0.4 % with 64. POC2 and POC3 total SPL: 0.1 dB.
 - Stuffing outside 0.01 <= f/resistivity <= 1 is extrapolated, with a warning. Absorbing power does
   not make it right. It is refused below about 0.0008 (4 Hz at 5000 Pa s/m2, 40 Hz at 50,000); the
-  last digit of the published constants moves that limit by 5 %, another printed form by 30 %.
+  last digit of the published constants moves that limit by 5 %, another printed form by 30 %. A line
+  profile's frequency gives this warning for its own line only.
 - `write_bundle` writes nothing if a value is bad, but a disk error half way leaves files behind.
   `ResponseData` does not know its unit: the caller picks `pressure_rms_pa` or `impedance_ohm`.
 - Group delay is wrong without any sign if the phase, without the flight over the shortest distance,
-  turns more than 180 degrees between two frequencies, and meaningless at a pressure null.
+  turns more than 180 degrees between two frequencies, and meaningless at a pressure null. Even a silent
+  source can cause it: 2.5 m closer, 7 ms off with 1 kHz steps, right with 10 Hz steps.
 - OS-SE with n <= 1 and s > 0, or with k = 0, does not keep the stated throat angle.
 - The measured-horn comparison is relative to on-axis: blind to an error common to all angles.
 - The STL roundness check allows 1 % of the widest radius, whatever the frequency.
 - Excursion and cone velocity are 180 degrees from AKABAK's in phase (POC3, whole band): the
   opposite direction counts as positive. Magnitudes are not affected.
-- The REW reader follows REW's description of its text format; no file saved by REW has been tried.
+- The REW reader follows REW's description of its format; no file saved by REW has been tried.
 - STL outlines need a closed, round, single body with a wall and a flat rear face around the
   throat, the horn axis through the origin. Flange holes on the cut are refused. Behind the driver
   the outline is closed by our own shape (5 mm deep). Not tried on a CAD program's export.
@@ -112,28 +117,24 @@
 - Pipe-end radiators are a fit up to ka = 3.83 and extrapolated above. Their impedance is off
   by 1 % (flanged) and 3 % (unflanged) at ka = 1, 4 % and 8 % at ka = 2, 9 % and 15 % at 3.5.
 - The round-horn solver puts a sharp-edged pipe end's reactance 1 % low at low ka (less with `order`).
-- Le Cleac'h has no published closed formula. Ours is the exact equidistant-wavefront construction,
-  not compared point by point with Hornresp or his spreadsheet.
+- Le Cleac'h: our exact equidistant-wavefront construction, not compared point by point with Hornresp.
 - OS-SE and R-OSSE were read from a text extraction of the author's PDFs, square-root extents restored
   by hand. The R-OSSE sample size agrees; OS-SE has no published size to check.
 - A horn whose wall turns back in z has no 1D model, except Le Cleac'h (area on the wavefronts).
-- The `tractrix` 1D profile is a tractrix stretched to fit given ends, against the naming
-  rule in CLAUDE.md. To be renamed (plan).
-- Only one round horn's directivity has been compared with a measurement: no absolute SPL, impedance
-  or excursion, and no box or bass system.
+- Compared with a measurement: only one horn's directivity. No absolute SPL, impedance, excursion or bass system.
 - Our throat impedance of the ST260 differs from the designer's plot: at low frequency our reactance
   is about 15 % higher, and resistance reaches rho*c/S at 3.0 instead of 3.9 kHz. A hand calculation
   with curved wavefronts gives 25.1 mm of acoustic mass length, we get 24.8, his plot 21.5.
   His definition is not stated; open.
 
 ## Decisions
+- 2026-12-30 The profile `tractrix` is `stretched_tractrix`; the old name is refused. Results identical to the bit.
 - 2026-12-30 `Mms` in `em_explicit` now means the data sheet's, air included; it used to be taken as bare.
   Old model files holding a bare mass must call it `Mmd`. All `ts_classic` results moved: examples
   by up to 1.1 dB, 0.5 dB on average. POC2, POC3 and the horn examples did not.
 - 2026-12-29 Left to Claude by Vladimir after an outside audit: driver mass, phase, tractrix name, tag.
 - 2026-12-29 An export keeps the time of flight unless told otherwise. Radiator FRDs written before lack it.
-- 2026-12-29 1D lines are solved with the waves sent into both ends as unknowns, not end pressures.
-  Reference cases and examples moved by less than 1e-9.
+- 2026-12-29 1D lines are solved for the waves sent into both ends, not end pressures. Results moved by under 1e-9.
 - 2026-12-29 `mouth_directivity_only` is refused, as two outside audits advised: it put the piston
   factor for 90 degrees on the axis (-4.8 dB at ka = 2). `raw` is the exact on-axis far field.
 - 2026-12-29 POC3's model corrected to Hornresp's Mmd (0.81 g) from AKABAK's mass with air (0.87 g).
@@ -141,8 +142,7 @@
 - 2026-12-28 `conical` means linear radius (os-lem: linear area since April 2026, 1.46 dB off in POC3's bass).
 - 2026-12-28 `lecleach`, `hyperbolic` and `parabolic` removed: wrong formulas, surrogate references.
 - 2026-12-28 Excursion is exposed as RMS and as peak. AKABAK and Hornresp plot peak.
-- 2026-12-29 Round horns use high-order FEM with an absorbing layer (NGSolve, LGPL). The FEM of
-  ausolveris converges to the same values, but was still 0.2 dB off at 25 kHz with 1600 x 192 cells.
+- 2026-12-29 Round horns: high-order FEM, absorbing layer (NGSolve, LGPL). Ausolveris' FEM: still 0.2 dB off at 25 kHz.
 - 2026-12-29 Field solutions are kept in memory: 200 frequencies take 23 s first, then 2 s (2 cores).
 - 2026-12-29 Pipe-end radiators corrected: `offset_line_minimal.yaml` moved by up to 8 dB, POC2 and POC3 not.
 - 2026-12-29 The horn on the mtg-designs.com page "ATH ST260" is the ST260W, by our finding, not confirmed by
