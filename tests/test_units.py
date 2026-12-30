@@ -31,7 +31,9 @@ def test_parse_value_engineering_units():
     ("1.2 kHz", "frequency", 1200), ("34 HZ", "frequency", 34), ("6 \u03a9", "electrical resistance", 6),
     ("6 \u2126", "electrical resistance", 6), ("2.83 V", "voltage", 2.83), ("30°", "angle", 30),
     ("5000 Pa s/m2", "flow resistivity", 5000), ("20 dB/m", "attenuation", 2.302585092994046),
-    ("1e-4", "compliance", 1e-4),
+    ("1e-4", "compliance", 1e-4), ("50 mm2", "area", 5e-5), ("120 mohm", "electrical resistance", 0.12),
+    ("1390 g/s", "mechanical resistance", 1.39), ("35 uH", "inductance", 3.5e-5), ("250 ml", "volume", 2.5e-4),
+    ("3 dm3", "volume", 3e-3), ("500 mV", "voltage", 0.5), ("7 mm", "length", 0.007),
 ])
 def test_unit_of_its_quantity(text, quantity, value):
     assert parse_value(text, quantity) == pytest.approx(value, rel=1e-12)

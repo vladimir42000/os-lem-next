@@ -10,25 +10,30 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 5 (half-wave waveguides, with the stuffing refusal; one phase
-for every pressure; the driver's moving mass; the tractrix name; driver input and units). **A review is due now, before 4f.**
-Version tag `v0.1.0`: when 4f and 4g are merged and reviewed. They come from the outside audit of PR 13.
-
-**4f. Group delay that is right or says it is not.** [Opus, medium effort] A zero-pressure source must change
-nothing. Better: differentiate the phase locally (solve beside each frequency) instead of unwrapping. No value at a null.
-Tests: silent source at 0.5 m beside one at 3 m with 1 kHz steps; two paths of known delay, coarse against dense.
+Tasks merged since the last review: 0. Last review: 2026-12-30, of PR 11 to 15.
+Version tag `v0.1.0`: when 4g and 4f are merged; the review after them needs to cover only those two.
+4g goes first: its errors are in SPL and impedance, with default settings and without a sign.
 
 **4g. Say when a 1D line is too coarse or a duct too long.** [Opus, medium effort] Pick the number of segments from
 the area change and the highest frequency, or warn; test an open cone against the exact spherical-wave solution (the
 present test has 400 segments and a rigid end). Warn when a `duct` reaches k*L about 0.5; test a vented box against a
 distributed port. Check stuffing at every frequency solved, for every line. `conical_line.yaml` (16 segments)
 is up to 3 dB off at its mouth near 1.9 kHz.
+No test notices another default number of segments (8, and 64 for shapes).
+
+**4f. Group delay that is right or says it is not.** [Opus, medium effort] A zero-pressure source must change
+nothing. Better: differentiate the phase locally (solve beside each frequency) instead of unwrapping. No value at a null.
+Tests: silent source at 0.5 m beside one at 3 m with 1 kHz steps; two paths of known delay, coarse against dense.
+No test notices if the farthest instead of the nearest source gives the flight.
 
 **5. Studio, smallest useful version.** [Sonnet, medium effort] Move only what works from os-lem-studio
 (`backend/`, `frontend/`): choose or draw a round horn, enter a driver (ask for `Mms_with_air` or bare `Mmd`), see SPL,
 impedance and polar map. Use `write_bundle`, `read_response` and `read_outline_stl/csv`. First let
 `ResponseData` know whether it holds dB SPL or ohms and which distance was taken off its phase (unknown for foreign
-files), refuse a phase column that is announced but empty, and let `write_bundle` leave nothing behind on a disk error. Show `result.warnings` where they are seen. *Needs Vladimir: ten minutes of trying it.*
+files), refuse a phase column that is announced but empty, and let `write_bundle` leave
+nothing behind on a disk error. Show `result.warnings` where they are seen.
+Let `load_model` refuse a key given twice in a YAML file: the last one wins now, without a word.
+*Needs Vladimir: ten minutes of trying it.*
 
 **6. Optimiser for round horns.** [Sonnet, medium effort] Move `adaptive.py` and `workshop.py` from os-lem-opt.
 Goal function: smooth directivity and impedance. *Needs Vladimir: what "good" means.*

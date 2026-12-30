@@ -64,6 +64,16 @@ def test_stuffed_line_matches_the_closed_form(resistivity, segments):
     np.testing.assert_allclose(result.series["p"] / result.series["q"], exact, rtol=1e-9)
 
 
+@pytest.mark.parametrize("loss, np_per_m", [(0.3, 0.3), ("2 dB/m", 2 / 8.685889638065037)])
+def test_line_with_loss_matches_the_closed_form(loss, np_per_m):
+    """No stuffing: the pressure wave falls by exp(-loss x), the impedance stays rho c / S."""
+    f = np.geomspace(20, 5000, 40)
+    result = _simulate(f, 0.0, loss=loss)
+    load, zc = RHO0 * C0**2 / (2j * np.pi * f * BOX), RHO0 * C0 / AREA
+    t = np.tanh((np_per_m + 2j * np.pi * f / C0) * LENGTH)
+    np.testing.assert_allclose(result.series["p"] / result.series["q"], zc * (load + zc * t) / (zc + load * t), rtol=1e-9)
+
+
 @pytest.mark.parametrize("resistivity", [1000.0, 5000.0, 50000.0])
 def test_stuffing_that_gives_out_power_is_refused(resistivity):
     """Below the limit the model is active, above it extrapolated, absorbing and marked as such."""

@@ -88,6 +88,19 @@ def solid_angle_for_radiation_space(space: str) -> float:
     return 0.5 * PI
 
 
+def on_axis_gain(model: str, omega: float, area_m2: float, radiation_space: str | None = None) -> complex:
+    """On-axis far-field pressure over that of a point source of the same flow.
+
+    A piston in a baffle has 1, exactly. A thin open pipe end in free space has 2 / (1 - R) = 1 + Z,
+    Z in units of rho*c/area: 1 at low ka, 2 (+6 dB) at high ka. Its axis pressure follows the wave that
+    arrives at the mouth, p = j k a^2 / (2 r) p_in, which gives Levine and Schwinger's gain (ka)^2 / (1 - |R|^2).
+    In a smaller space than 4pi the walls are not described, so nothing is known and 1 is kept.
+    """
+    if model != "unflanged_piston" or normalize_radiation_space(radiation_space or "4pi") != "4pi":
+        return 1.0
+    return 1.0 + radiator_impedance(model, omega, area_m2) * area_m2 / Z0
+
+
 def radiator_observation_transfer(
     model: str,
     omega: float,
@@ -95,7 +108,7 @@ def radiator_observation_transfer(
     *,
     radiation_space: str | None = None,
 ) -> complex:
-    """On-axis far-field pressure per volume velocity, time of flight included."""
+    """Far-field pressure of a point source per volume velocity, time of flight included."""
     if distance_m <= 0.0:
         raise ValueError("distance_m must be > 0")
     token = default_radiation_space_for_model(model) if radiation_space is None else normalize_radiation_space(radiation_space)
