@@ -7,7 +7,7 @@ import math
 
 from scipy.special import j1, struve
 
-from ..constants import C0, PI, RHO0, Z0
+from ..constants import AIR, PI, Air
 
 _FLANGED = {"n1": 0.182, "d1": 1.825, "d2": 0.649}
 _UNFLANGED = {"n1": 0.167, "d1": 1.393, "d2": 0.457}
@@ -41,9 +41,9 @@ def _z_pade(ka: float, *, n1: float, d1: float, d2: float) -> complex:
     return ((d1 - n1) * s + d2 * s * s) / (2.0 + (d1 + n1) * s + d2 * s * s)
 
 
-def radiator_impedance(model: str, omega: float, area_m2: float) -> complex:
+def radiator_impedance(model: str, omega: float, area_m2: float, air: Air = AIR) -> complex:
     a = piston_radius_from_area(area_m2)
-    ka = (omega / C0) * a
+    ka = (omega / air.sound_speed_m_per_s) * a
 
     if model == "infinite_baffle_piston":
         z = _z_baffled(ka)
@@ -54,7 +54,7 @@ def radiator_impedance(model: str, omega: float, area_m2: float) -> complex:
     else:
         raise ValueError(f"Unsupported radiator model: {model!r}")
 
-    return (Z0 / area_m2) * z
+    return (air.impedance_pa_s_per_m / area_m2) * z
 
 
 _ALLOWED_RADIATION_SPACES = {"4pi", "2pi", "pi", "half_pi"}
@@ -88,7 +88,9 @@ def solid_angle_for_radiation_space(space: str) -> float:
     return 0.5 * PI
 
 
-def on_axis_gain(model: str, omega: float, area_m2: float, radiation_space: str | None = None) -> complex:
+def on_axis_gain(
+    model: str, omega: float, area_m2: float, radiation_space: str | None = None, air: Air = AIR
+) -> complex:
     """On-axis far-field pressure over that of a point source of the same flow.
 
     A piston in a baffle has 1, exactly. A thin open pipe end in free space has 2 / (1 - R) = 1 + Z,
@@ -98,7 +100,7 @@ def on_axis_gain(model: str, omega: float, area_m2: float, radiation_space: str 
     """
     if model != "unflanged_piston" or normalize_radiation_space(radiation_space or "4pi") != "4pi":
         return 1.0
-    return 1.0 + radiator_impedance(model, omega, area_m2) * area_m2 / Z0
+    return 1.0 + radiator_impedance(model, omega, area_m2, air) * area_m2 / air.impedance_pa_s_per_m
 
 
 def radiator_observation_transfer(
@@ -107,10 +109,11 @@ def radiator_observation_transfer(
     distance_m: float,
     *,
     radiation_space: str | None = None,
+    air: Air = AIR,
 ) -> complex:
     """Far-field pressure of a point source per volume velocity, time of flight included."""
     if distance_m <= 0.0:
         raise ValueError("distance_m must be > 0")
     token = default_radiation_space_for_model(model) if radiation_space is None else normalize_radiation_space(radiation_space)
-    coeff = 1j * omega * RHO0 / (solid_angle_for_radiation_space(token) * distance_m)
-    return coeff * cmath.exp(-1j * omega / C0 * distance_m)
+    coeff = 1j * omega * air.density_kg_per_m3 / (solid_angle_for_radiation_space(token) * distance_m)
+    return coeff * cmath.exp(-1j * omega / air.sound_speed_m_per_s * distance_m)

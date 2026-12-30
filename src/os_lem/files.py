@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .constants import C0, P_REF
+from .constants import P_REF
 
 if TYPE_CHECKING:
     from .api import SimulationResult
@@ -262,7 +262,7 @@ def write_bundle(
 
     if not (np.isfinite(phase_reference_distance_m) and phase_reference_distance_m >= 0):
         raise ValueError("phase_reference_distance_m must be finite and >= 0")
-    flight_s = float(phase_reference_distance_m) / C0
+    flight_s = float(phase_reference_distance_m) / result.model.air.sound_speed_m_per_s
     names = [name.lower() for name in result.series]
     for name in result.series:
         if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_ .-]*", name) or names.count(name.lower()) > 1:
@@ -315,7 +315,8 @@ def write_bundle(
         "phase_reference_distance_m": float(phase_reference_distance_m),
         "phase_reference_note": "The time of flight over this distance was taken off every spl and spl_sum "
         "phase and off their group delays; 0 means the phase holds all of it. Levels are at distance_m.",
-        "speed_of_sound_m_per_s": C0,
+        "speed_of_sound_m_per_s": result.model.air.sound_speed_m_per_s,
+        "air_density_kg_per_m3": result.model.air.density_kg_per_m3,
         "frequencies_hz": f.tolist(),
         "observations": observations,
         "warnings": list(result.warnings),

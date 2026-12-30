@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from .constants import AIR, Air
 from .errors import ValidationError
 from .model import NormalizedModel
 
@@ -42,6 +43,7 @@ class AssembledSystem:
     driver_rear_index: int
     shunt_elements: tuple[AssembledElement, ...]
     branch_elements: tuple[AssembledElement, ...]
+    air: Air = AIR
 
 
 def _require_known_node(node: str, node_index: dict[str, int], *, context: str) -> int:
@@ -148,4 +150,5 @@ def assemble_system(model: NormalizedModel) -> AssembledSystem:
         driver_rear_index=driver_rear_index,
         shunt_elements=tuple(shunt_elements),
         branch_elements=tuple(branch_elements),
+        air=model.air,
     )

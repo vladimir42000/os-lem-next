@@ -22,7 +22,7 @@ from .elements.waveguide_1d import (
     segments_needed,
 )
 from .elements.radiator import radiator_impedance
-from .constants import C0, P_REF
+from .constants import P_REF, Air
 from .model import (
     DuctElement,
     NormalizedModel,
@@ -171,9 +171,9 @@ def run_simulation(model_dict: Mapping[str, Any], frequencies_hz: Sequence[float
             ratios = solved_hz / line.flow_resistivity
             if np.any((ratios < 0.01) | (ratios > 1)):
                 warnings.append(f"{line.id}: some frequencies are outside 0.01 <= f/resistivity <= 1; porous-model extrapolation is unvalidated.")
-        warnings.extend(_settle_segments(line, solved_hz))
+        warnings.extend(_settle_segments(line, solved_hz, normalized_model.air))
     for duct in normalized_model.ducts:
-        limit_hz = DUCT_MAX_KL * C0 / (2 * np.pi * duct.length_m)
+        limit_hz = DUCT_MAX_KL * normalized_model.air.sound_speed_m_per_s / (2 * np.pi * duct.length_m)
         if solved_hz[-1] > limit_hz:
             warnings.append(
                 f"{duct.id}: a duct is a lumped mass, too long for it above {limit_hz:.0f} Hz (k*L > {DUCT_MAX_KL:g}) and "
@@ -200,10 +200,10 @@ def run_simulation(model_dict: Mapping[str, Any], frequencies_hz: Sequence[float
     )
 
 
-def _settle_segments(line: Waveguide1DElement, solved_hz: np.ndarray) -> list[str]:
+def _settle_segments(line: Waveguide1DElement, solved_hz: np.ndarray, air: Air) -> list[str]:
     """Choose the number of segments if none is given; say so if the given one is too coarse."""
     gamma = np.array([
-        propagation_and_impedance(2 * np.pi * f, 1.0, float(line.loss or 0.0), line.flow_resistivity)[0]
+        propagation_and_impedance(2 * np.pi * f, 1.0, float(line.loss or 0.0), line.flow_resistivity, air)[0]
         for f in solved_hz
     ])
     shape = (gamma * line.length_m, line.length_m, line.area_start_m2, line.area_end_m2, line.profile)
@@ -354,7 +354,7 @@ def _group_delay_s(
 
     # SPL is a level without a phase: take the pressures behind it.
     if target.type in ("spl", "spl_sum"):
-        flights_s = [source["distance_m"] / C0 for source in spl_sources(model, target)]
+        flights_s = [source["distance_m"] / model.air.sound_speed_m_per_s for source in spl_sources(model, target)]
         at, *around = (np.array(_source_pressures(model, *state, target)) for state in (solved, *beside))
     else:
         flights_s = [0.0]
@@ -447,7 +447,7 @@ def _evaluate_element_observation(
         pa = sweep.pressures[:, element.node_a]
         pb = sweep.pressures[:, element.node_b]
         admittance = np.array(
-            [duct_admittance(float(omega), payload.length_m, payload.area_m2) for omega in sweep.omega_rad_s],
+            [duct_admittance(float(omega), payload.length_m, payload.area_m2, system.air) for omega in sweep.omega_rad_s],
             dtype=np.complex128,
         )
         values = admittance * (pa - pb)
@@ -463,7 +463,7 @@ def _evaluate_element_observation(
         assert isinstance(payload, RadiatorElement)
         pressure = sweep.pressures[:, element.node_a]
         impedance = np.array(
-            [radiator_impedance(payload.model, float(omega), payload.area_m2) for omega in sweep.omega_rad_s],
+            [radiator_impedance(payload.model, float(omega), payload.area_m2, system.air) for omega in sweep.omega_rad_s],
             dtype=np.complex128,
         )
         values = pressure / impedance
@@ -477,7 +477,7 @@ def _evaluate_element_observation(
             raise ValueError(f"{quantity} does not accept location for round_horn target {target!r}")
         payload = element.payload
         assert isinstance(payload, RoundHornElement)
-        values = round_horn_volume_velocity(sweep, element)
+        values = round_horn_volume_velocity(sweep, element, system.air)
         if quantity == "element_particle_velocity":
             return values / payload.throat_area_m2, "m/s"
         return values, "m^3/s"

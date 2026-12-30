@@ -34,6 +34,8 @@ Due after every five merged tasks. The reviewer proposes a version tag.
   original export from AKABAK, Hornresp or a measurement.
 - Reference data must come from the program it names. Never generate it with our own code.
 - A failing test is information. Never loosen it, skip it or edit its reference to get past it.
+- An empirical correction needs a physical reason, a stated validity range and improvement on
+  independent cases.
 - A topology is data, never code: no functions for named enclosure types.
 - A profile or element is named after a shape only if it is that shape.
 - State the unit and RMS or peak in every public name where it could be misread.

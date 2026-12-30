@@ -18,29 +18,29 @@ from functools import lru_cache
 
 import numpy as np
 
-from ..constants import C0, RHO0
+from ..constants import AIR, Air
 
 
-def _propagation_constant(omega: float, loss_np_per_m: float = 0.0) -> complex:
-    return complex(loss_np_per_m, omega / C0)
+def _propagation_constant(omega: float, loss_np_per_m: float, air: Air) -> complex:
+    return complex(loss_np_per_m, omega / air.sound_speed_m_per_s)
 
 
-def _characteristic_impedance_acoustic(area_m2: float) -> float:
-    return RHO0 * C0 / area_m2
+def _characteristic_impedance_acoustic(area_m2: float, air: Air) -> float:
+    return air.impedance_pa_s_per_m / area_m2
 
 
-def propagation_and_impedance(omega, area_m2, loss_np_per_m=0.0, flow_resistivity=0.0):
+def propagation_and_impedance(omega, area_m2, loss_np_per_m=0.0, flow_resistivity=0.0, air: Air = AIR):
     """Miki (1990), Eqs 30–34, SI units, exp(+j omega t).
 
     DOI 10.1250/ast.11.19. Density is not a universal substitute for resistivity.
     sigma=0 preserves the unfilled air model exactly.
     """
-    gamma = _propagation_constant(omega, loss_np_per_m)
-    zc = _characteristic_impedance_acoustic(area_m2)
+    gamma = _propagation_constant(omega, loss_np_per_m, air)
+    zc = _characteristic_impedance_acoustic(area_m2, air)
     if flow_resistivity > 0:
         ratio = (omega / (2 * math.pi)) / flow_resistivity
         zc = zc * (1 + (0.070 - 0.107j) * ratio**-0.632)
-        gamma += (omega / C0) * (0.160 + 0.109j) * ratio**-0.618
+        gamma += (omega / air.sound_speed_m_per_s) * (0.160 + 0.109j) * ratio**-0.618
     return gamma, zc
 
 
@@ -194,8 +194,9 @@ def uniform_segment_transfer(
     area_m2: float,
     loss_np_per_m: float = 0.0,
     flow_resistivity: float = 0.0,
+    air: Air = AIR,
 ) -> np.ndarray:
-    gamma, zc_a = propagation_and_impedance(omega, area_m2, loss_np_per_m, flow_resistivity)
+    gamma, zc_a = propagation_and_impedance(omega, area_m2, loss_np_per_m, flow_resistivity, air)
     gl = gamma * length_m
     c = np.cosh(gl)
     s = np.sinh(gl)
@@ -214,8 +215,9 @@ def uniform_segment_admittance(
     area_m2: float,
     loss_np_per_m: float = 0.0,
     flow_resistivity: float = 0.0,
+    air: Air = AIR,
 ) -> np.ndarray:
-    gamma, zc_a = propagation_and_impedance(omega, area_m2, loss_np_per_m, flow_resistivity)
+    gamma, zc_a = propagation_and_impedance(omega, area_m2, loss_np_per_m, flow_resistivity, air)
     gl = gamma * length_m
     s = np.sinh(gl)
     c = np.cosh(gl)

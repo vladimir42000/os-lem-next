@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from ..constants import C0, RHO0
+from ..constants import AIR, Air
 
 
-def volume_compliance(volume_m3: float) -> float:
-    return volume_m3 / (RHO0 * C0 * C0)
+def volume_compliance(volume_m3: float, air: Air = AIR) -> float:
+    return volume_m3 / air.stiffness_pa
 
 
-def volume_admittance(omega: float, volume_m3: float) -> complex:
-    return 1j * omega * volume_compliance(volume_m3)
+def volume_admittance(omega: float, volume_m3: float, air: Air = AIR) -> complex:
+    return 1j * omega * volume_compliance(volume_m3, air)

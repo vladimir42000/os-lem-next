@@ -48,5 +48,8 @@ A driver's `Mms_with_air` is the data sheet's Mms, with the air it moves in free
 Hornresp. Plain `Mms` is refused. `ts_classic` (Fs, Qes, Qms, Vas) assumes values measured without a baffle; for
 values from a baffle add `Mmd` and `Rms`. Values take units (`Mmd: 15.2 g`, `Cms: 0.62 mm/N`); bare numbers are SI.
 
+The air is 343.2 m/s and 1.2041 kg/m3. A model may state its own, or only one of the two:
+`air: {sound_speed: 344 m/s, density: 1.205 kg/m3}` is what Hornresp uses.
+
 Install with `pip install -e ".[dev]"` and test with `python -m pytest`.
 See [docs/STATUS.md](docs/STATUS.md) for what works and what comes next.

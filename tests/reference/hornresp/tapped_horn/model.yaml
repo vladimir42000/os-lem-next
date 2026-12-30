@@ -1,0 +1,31 @@
+# Blind case: tapped horn. One side of the cone feeds the horn at S2, 25 cm from its closed end, the other at S3,
+# 30 cm before the mouth. Which side is which does not change any magnitude.
+# Values as in ../inputs.csv.
+meta: {name: hornresp_tapped_horn, radiation_space: 2pi}
+air: {sound_speed: 344 m/s, density: 1.205 kg/m3}
+
+driver:
+  id: drv
+  model: em_explicit
+  Re: 5.20 ohm
+  Le: 1.20 mH
+  Bl: 18.00 T m
+  Mmd: 60.00 g
+  Cms: 0.20 mm/N
+  Rms: 4.00 N s/m
+  Sd: 350.00 cm2
+  source_voltage_rms: 2.83 V
+  node_front: tap_1
+  node_rear: tap_2
+
+elements:
+  - {id: stub, type: waveguide_1d, node_a: closed_end, node_b: tap_1, length: 25.00 cm, area_start: 200.00 cm2, area_end: 260.00 cm2, profile: conical, segments: 1024}
+  - {id: horn, type: waveguide_1d, node_a: tap_1, node_b: tap_2, length: 230.00 cm, area_start: 260.00 cm2, area_end: 950.00 cm2, profile: conical, segments: 1024}
+  - {id: mouth_part, type: waveguide_1d, node_a: tap_2, node_b: mouth, length: 30.00 cm, area_start: 950.00 cm2, area_end: 1100.00 cm2, profile: conical, segments: 1024}
+  - {id: horn_mouth, type: radiator, node: mouth, model: infinite_baffle_piston, area: 1100.00 cm2}
+
+observations:
+  - {id: zin, type: input_impedance, target: drv}
+  - {id: xcone, type: cone_displacement, target: drv}
+  - {id: flow_horn_mouth, type: element_volume_velocity, target: horn_mouth}
+  - {id: spl_total, type: spl, target: horn_mouth, distance: 1 m}

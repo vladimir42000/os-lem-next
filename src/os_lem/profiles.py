@@ -58,7 +58,9 @@ def _acute(**values: float) -> None:
             raise ValueError(f"{name} must be at least 0 and below 90")
 
 
-def hyperbolic(throat_radius_m: float, cutoff_hz: float, t: float, length_m: float) -> HornProfile:
+def hyperbolic(
+    throat_radius_m: float, cutoff_hz: float, t: float, length_m: float, sound_speed_m_per_s: float = C0
+) -> HornProfile:
     """Salmon family with plane wavefronts.
 
     S(x) = St * (cosh(x/x0) + t*sinh(x/x0))**2 with x0 = c / (2 pi cutoff).
@@ -66,7 +68,7 @@ def hyperbolic(throat_radius_m: float, cutoff_hz: float, t: float, length_m: flo
     """
     _positive(throat_radius_m=throat_radius_m, cutoff_hz=cutoff_hz, length_m=length_m)
     _not_negative(t=t)
-    x0 = C0 / (2 * math.pi * cutoff_hz)
+    x0 = sound_speed_m_per_s / (2 * math.pi * cutoff_hz)
 
     def radius(x):
         return throat_radius_m * (np.cosh(x / x0) + t * np.sinh(x / x0))
@@ -76,7 +78,13 @@ def hyperbolic(throat_radius_m: float, cutoff_hz: float, t: float, length_m: flo
     return HornProfile(_points(z, radius(z)), _points(x, radius(x)))
 
 
-def le_cleach(throat_radius_m: float, cutoff_hz: float, t: float, mouth_angle_deg: float = 90.0) -> HornProfile:
+def le_cleach(
+    throat_radius_m: float,
+    cutoff_hz: float,
+    t: float,
+    mouth_angle_deg: float = 90.0,
+    sound_speed_m_per_s: float = C0,
+) -> HornProfile:
     """Le Cleac'h horn: Salmon area law on equidistant, curved wavefronts.
 
     The wavefront starts flat at the throat, meets the wall at right angles and
@@ -93,7 +101,7 @@ def le_cleach(throat_radius_m: float, cutoff_hz: float, t: float, mouth_angle_de
     _not_negative(t=t)
     if mouth_angle_deg > 180:
         raise ValueError("mouth_angle_deg must be <= 180")
-    m = 2 * math.pi * cutoff_hz / C0
+    m = 2 * math.pi * cutoff_hz / sound_speed_m_per_s
     st = math.pi * throat_radius_m**2
     theta0 = t * m * throat_radius_m
     end = math.radians(mouth_angle_deg)

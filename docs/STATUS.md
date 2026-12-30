@@ -11,9 +11,8 @@
   `summary.json` states the driver values and segments used, version and commit.
 - Closed box in absolute values, 5 Hz to 5 kHz: impedance, excursion and complex SPL equal the exact circuit
   within 1e-9. Resonance (68.5 Hz) and total Q (0.765) follow Small's formulas within 0.02 % and 0.4 %.
-- 1D lines at, and 1e-15 to 0.3 beside, 1 to 65 half waves, with 1, 2, 8 and 64 segments and five
-  loads: impedance, end values and profiles within 1e-9 of the closed form. The condition number is
-  the same at a half wave as beside it. 1000 Np of loss is no problem either.
+- 1D lines at, and 1e-15 to 0.3 beside, 1 to 65 half waves, with 1 to 64 segments and five loads, and with 1000 Np of loss:
+  impedance, end values and profiles within 1e-9 of the closed form. No worse conditioned at a half wave than beside it.
 - The number of segments of a 1D line is chosen for the frequencies solved; a given one that is too coarse gets a warning. Open
   cones, exponential horns and a stuffed cone against the exact solution of Webster's equation, to 20 kHz: throat reflection
   within 0.002, mouth flow 0.1 dB. A `duct` above k*L = 0.5 gets a warning; a port as `waveguide_1d` equals the closed form.
@@ -26,10 +25,15 @@
   - Le Cleac'h: rebuilt wavefronts carry the Salmon area within 0.2 %. Length of six published horns within 2 % (the two
     smallest, in whole mm: 4 %). Mouth size against Le Cleac'h's own figures and radius rule: within 4 %.
   - OS-SE: reduces to the oblate spheroid; throat angle and termination follow the formula.
-- Checked against AKABAK and Hornresp on two cabinets (POC2, POC3) and an exact cone. POC3 mean differences: impedance
-  within 0.01 ohm from 200 Hz up (0.04 below), peak excursion 0.003 mm, SPL 0.1 dB below 1 kHz, against AKABAK.
-  Largest: 0.06 ohm and 0.31 dB (200 Hz to 1 kHz), 0.49 ohm beside the 92 Hz peak, 0.034 mm of 1.52. Impedance peaks:
-  within 0.41 % of AKABAK's frequencies on both; Hornresp's within 0.14 % (POC2) and 1.0 % (POC3). An independent transfer-matrix model: 2e-11 dB.
+- Air as an optional input, `air: {sound_speed: 344 m/s, density: 1.205 kg/m3}`; what is left out stays 343.2 and 1.2041.
+  Every element and result follows it (similarity, within 1e-9), also the size of a horn shape given by its `cutoff`.
+- Equal to Hornresp on POC2 and POC3, 10 Hz to 20 kHz, in its air, with its lumped chamber and 16 times the segments.
+  Largest differences: 0.00003 and 0.0002 ohm, 0.00002 mm, 0.0005 dB. Its SPL spreads each source's power evenly over the
+  half space and sums with the phase of the flow; our SPL on the axis is 0.01 and 0.06 dB from it on average below 200 Hz.
+- Equal to Hornresp 60.90 on six more cases (closed box, bass reflex, transmission line, front horn; predicted beforehand:
+  back-loaded and tapped horn): 0.0002 ohm, 0.000002 mm, SPL mean 0.0002 dB at most. It has our plane waves and lumped chambers.
+- Against AKABAK 2.1 in the air it was set to, 343.3 m/s and 1.1871 kg/m3, on average, 20 Hz to 1 kHz. POC3: 0.003 dB below
+  200 Hz and 0.06 above, 0.008 ohm, 0.0006 mm of 1.52. POC2: 0.08 dB and 0.29, 0.06 ohm, 0.0007 mm.
 - Studio, `python -m os_lem.studio`: a page in the browser, on this computer only, no new dependency. Choose, draw or
   load (STL, CSV) a round horn, enter driver and chambers; shows SPL, impedance, excursion, group delay, polar map and
   warnings; overlays a measured curve; saves a bundle with polar map and model file. 100 frequencies to 20 kHz: 15 s on
@@ -41,12 +45,10 @@
   ripple and spread, coverage error and impedance ripple, in dB. `examples/optimize_horn.py` (260 mm R-OSSE, 45 degrees,
   1 to 16 kHz): 2.75 to 2.15 dB in 10 minutes, checked on twice the frequencies. Baffled piston: terms equal the closed form
   within 0.02 dB, best size within 1 %. Simulated against measured ST260W: ripple within 0.15 dB, spread 0.3.
-- Driver on a round horn: the network element `round_horn` loads any node, so rear volume,
-  front chamber and throat are ordinary elements. Gives real SPL at any angle, electrical
-  impedance and excursion (`examples/driven_round_horn.yaml`). Checked against:
+- Driver on a round horn: the element `round_horn` loads any node, chambers are ordinary elements. Gives real SPL at any
+  angle, electrical impedance and excursion (`examples/driven_round_horn.yaml`). Checked against:
   - closed-form circuit and baffled piston, 20 Hz to 30 kHz: within 0.05 dB;
-  - ausolveris `c0b1fad` on a baffled cone, 50 Hz to 8 kHz, 0 to 75 degrees, with and
-    without chamber: SPL within 0.04 dB, impedance and velocity within 0.002 dB;
+  - ausolveris `c0b1fad`, baffled cone, with and without chamber, 50 Hz to 8 kHz, 0 to 75 degrees: 0.04 dB (impedance 0.002);
   - our 1D cone up to ka = 1 at the mouth: SPL within 0.12 dB on average;
   - electrical power equals losses plus far-field power within 0.5 % of the radiated power.
 - Files (`os_lem.files`): reads FRD, ZMA and REW or AKABAK text exports (tab, space, comma or semicolon; decimal point
@@ -75,9 +77,8 @@
   4pi (its default): within 0.25 dB of the exact gain up to ka = 2, 0.5 dB and 1.1 degrees of the field solver.
 - A radiator's SPL comes from the flow through it, so chambers and ducts on the driver's front node count; its area need not
   be Sd. Piston behind 0.5 l, up to ka = 1: within 0.005 dB of the closed form, 0.05 dB of a zero-length round horn.
-- First comparison with a measured horn: the ST260W, free-standing, 260 mm, on a Celestion
-  CDX1-1731 (mtg-designs.com, 1 m, 4.5 ms gate, read from pictures to about 0.1 dB). Level
-  relative to on-axis, nothing fitted, 500 Hz to 14 kHz, `examples/measured_horn.py`:
+- A measured horn: the ST260W, free-standing, 260 mm, on a Celestion CDX1-1731 (mtg-designs.com, 1 m, 4.5 ms gate, read from
+  pictures to about 0.1 dB). Level relative to on-axis, nothing fitted, 500 Hz to 14 kHz, `examples/measured_horn.py`:
 
   | angle | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | all |
   |---|---|---|---|---|---|---|---|---|---|---|
@@ -101,25 +102,24 @@
 - SPL is on each radiator's own axis. An `unflanged_piston` in 2pi (`conical_line`, `vented_box`) counts as a point source.
 - `duct` is a lumped mass without end corrections: the port of `vented_box.yaml` is 0.7 dB low at 200 Hz, 22 at 950
   (total SPL within 0.1 dB, but 0.5 at 860). Volumes are lumped too, without a warning.
-- SPL above 5 kHz differs from AKABAK by 3.1 dB on average (POC2) and 2.3 (POC3). Both models give their own, coarse
-  segments, with the warning. Chosen ones: POC3 1.9 dB, but 0.0095 instead of 0.0077 ohm from 200 Hz to 1 kHz.
+- Against AKABAK in its own air our impedance peaks are up to 1.9 ohm of 33.5 (POC2) and 0.27 of 20.7 (POC3) higher and our
+  SPL dips deeper. Unexplained. A line loss of 0.001 Np/m takes 0.5 and 0.2 ohm off but worsens the bass SPL: not applied.
+- SPL above 5 kHz differs from AKABAK, in its air, by 3.1 dB on average (POC2) and 1.8 (POC3).
 - Stuffing outside 0.01 <= f/resistivity <= 1 is extrapolated, with a warning. Absorbing power does not make it
   right. Refused below about 0.0008 (4 Hz at 5000 Pa s/m2, 40 Hz at 50,000); other printed constants move that by 5 to 30 %.
 - The studio knows one topology: driver, closed rear volume, front chamber, round horn. It cannot open a model file,
   and a horn with a rolled-back lip cannot sit in its baffle. Of a measured curve it shows the level only.
 - The optimiser finds a better horn, not the best: another seed gave 2.16 dB with q 3.7 instead of 4.8. Scores move by
   0.1 dB with the frequency grid. It sees the horn alone: no driver, no on-axis response. `shape_builder` closes the back straight.
-- OS-SE with n <= 1 and s > 0, or with k = 0, does not keep the stated throat angle.
-- The STL roundness check allows 1 % of the widest radius, whatever the frequency.
+- OS-SE with n <= 1 and s > 0, or k = 0, does not keep the throat angle. STL roundness: 1 % of the widest radius is allowed.
 - Excursion and cone velocity: opposite sign to AKABAK's (POC3, whole band), same magnitudes.
 - The REW reader follows REW's description; no file saved by REW has been tried. STL outlines need a closed, round,
   single body with a wall and a flat rear face around the throat, its axis through the origin. Flange holes on the cut are
   refused. Behind the driver our own shape closes the outline (5 mm deep). Not tried on a CAD program's export.
 - 1D waveguides assume plane waves: use the round-horn solver for a horn wide against the wavelength.
-- The round-horn solver has a flat piston at the throat, rigid walls and lossless air. Chambers are
-  lumped: no cavity modes or phase plug, so real compression drivers will depart from it high up.
+- The round-horn solver has a flat piston at the throat, rigid walls and lossless air; the reactance of a sharp-edged pipe end
+  is 1 % low at low ka. Chambers are lumped: no cavity modes or phase plug, so real compression drivers differ high up.
 - Pipe-end radiators are extrapolated above ka = 3.83. Impedance error flanged/unflanged: 1/3 % at ka = 1, 4/8 % at 2, 9/15 % at 3.5.
-- The round-horn solver puts a sharp-edged pipe end's reactance 1 % low at low ka (less with `order`).
 - Le Cleac'h: our exact equidistant-wavefront construction, not compared point by point with Hornresp.
 - OS-SE and R-OSSE come from the text of the author's PDFs, roots restored by hand; OS-SE has no published size to check.
 - A horn whose wall turns back in z has no 1D model, except Le Cleac'h (area on the wavefronts).
@@ -129,6 +129,7 @@
   25.1 mm of acoustic mass length, we get 24.8, his plot 21.5. His definition is not stated; open.
 
 ## Decisions
+- 2026-12-30 Vladimir: validation cases before the next feature. The default air, the older tests and their limits stay.
 - 2026-12-30 The optimiser keeps the search of os-lem-opt `feat/studio-bounded-geometry` (differential evolution, then Powell),
   no threads. Its score, box SPL and excursion, was not moved. Equal weights until Vladimir says what "good" means.
 - 2026-12-30 The studio is new, with Python's own web server and one page. The old one's code was not kept.
@@ -145,5 +146,4 @@
 - 2026-12-28 `lecleach`, `hyperbolic` and `parabolic` removed: wrong formulas, surrogate references.
 - 2026-12-29 Round horns: high-order FEM, absorbing layer (NGSolve, LGPL). Ausolveris' FEM: still 0.2 dB off at 25 kHz.
 - 2026-12-29 Pipe-end radiators corrected: `offset_line_minimal.yaml` moved by up to 8 dB, POC2 and POC3 not.
-- 2026-12-29 The horn on the mtg-designs.com page "ATH ST260" is the ST260W, by our finding, not confirmed by
-  its owner: the ST260 misses the data by 2.3 dB RMS, the ST260W (designer's published formula) by 0.5.
+- 2026-12-29 mtg-designs.com's "ATH ST260" is the ST260W, we find (not confirmed): 0.5 dB RMS off, the ST260 2.3.
