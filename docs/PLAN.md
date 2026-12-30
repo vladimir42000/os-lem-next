@@ -10,20 +10,14 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 4 (4g, 4f, 5 first version, validation collection). Last review: 2026-12-30, of PR 11 to 15.
-Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g, 4f, the studio and the validation collection.
-
-**4h. Air of the AKABAK exports.** [Sonnet, medium effort] They fit 343.2 m/s and about 1.187 kg/m3, not what their files
-require (`STATUS.md`). With the settings known, run POC2 and POC3 in that air and record the cause.
-*Blocked until Vladimir reads both numbers in AKABAK, `File > Preferences > Physical system constants`.*
+Tasks merged since the last review: 5 (4g, 4f, 5 first version, 6, validation collection): the review is due. Last review: 2026-12-30, of PR 11 to 15.
+Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g, 4f, the studio, the optimiser
+and the validation collection.
 
 **5. Studio, second step.** [Sonnet, medium effort] What Vladimir misses after trying the first version
 (`python -m os_lem.studio`). Likely: open a saved `model.yaml`, keep an earlier result for comparison, the 1D networks.
-*Blocked until Vladimir has tried it for ten minutes.*
-
-**6. Optimiser for round horns.** [Sonnet, medium effort] Move `adaptive.py` and `workshop.py` from os-lem-opt.
-Goal function: smooth directivity and impedance. A button in the studio can come later.
-*Needs Vladimir: what "good" means; until then build it with weights that can be changed.*
+*Blocked until Vladimir has tried it for ten minutes.* A button for the optimiser (`os_lem.optimize`; its `progress`
+can stop it) once he has said what "good" means: band, coverage, and which of the four terms counts most.
 
 **7. Choose the 3D engine.** [Opus, high effort] Same three cases (cap on a sphere, baffled piston, round
 horn against our own solver) on bempp-cl, NGSolve BEM and BEAT Engine. Compare error,
@@ -66,6 +60,8 @@ Compare absolute level, phase and impedance, not only the shape of the polar cur
   as throat chamber it has neither. Chambers are lumped with resonances masked, else tubes of length Lrc or Vtc / Atc.
 - One more Hornresp case: a column in `tests/reference/hornresp/inputs.csv`, our `model.yaml`, then in Hornresp chamber
   resonances masked, output combined with path length 0, and `File > Export > All Chart Data` in the Acoustical Power window.
+- Air: Hornresp 344 m/s and 1.205 kg/m3. AKABAK 2.1 its own setting (343.3 and 1.1871 on Vladimir's computer), whatever a
+  script says: `File > Preferences > Physical system constants`. Give a model the air of the program it is compared with.
 - AKABAK's exported phase holds no time of flight. Where it jumps from -180 to +180 degrees the printed
   value may be interpolated across the jump: single points up to 175 degrees off, level right.
 - Hornresp's Mmd is the bare moving mass. AKABAK's `Def_Driver` takes fs instead, air included. Hornresp

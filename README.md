@@ -30,6 +30,12 @@ The same solver against a measured horn, 10 to 90 degrees off axis:
 python examples/measured_horn.py picture.png
 ```
 
+Search for a horn with smooth directivity and impedance, with weights you can change (about ten minutes):
+
+```
+python examples/optimize_horn.py
+```
+
 A driver with rear volume and front chamber on such a horn is an ordinary model file,
 [examples/driven_round_horn.yaml](examples/driven_round_horn.yaml); polar curves come from
 `result.polar_spl_db("horn", angles)`.
