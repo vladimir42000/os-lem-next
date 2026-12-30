@@ -155,13 +155,14 @@ def _write_table(path: str | Path, header: str, *columns) -> None:
     Path(path).write_text(_table_text(header, "\t", *columns), encoding="ascii")
 
 
-def _table_text(header: str, separator: str, *columns) -> str:
+def _table_text(header: str, separator: str, *columns, gaps: bool = False) -> str:
+    """``gaps`` allows nan behind the first column, for a value that does not exist."""
     table = [np.asarray(c, dtype=float) for c in columns]
     if any(c.ndim != 1 or len(c) != len(table[0]) for c in table):
         raise ValueError("columns must be one-dimensional and of equal length")
     if len(table[0]) == 0:
         raise ValueError("an empty table is not written")
-    if not all(np.isfinite(c).all() for c in table):
+    if not all((np.isfinite(c) | (gaps and i > 0) & np.isnan(c)).all() for i, c in enumerate(table)):
         raise ValueError("values must be finite")
     _require_increasing(table[0])
     # repr is the shortest text that reads back as exactly the same number.
@@ -216,7 +217,7 @@ def write_bundle(
 
     Input impedance goes to ZMA, everything else to CSV. Velocity, displacement,
     pressure and flow are RMS. Existing files of the same name are replaced;
-    if any value cannot be written, no file is.
+    if any value cannot be written, no file is. A group delay that does not exist is ``nan``.
     """
     from . import __version__
     from .api import LineProfileResult, spl_sources
@@ -263,7 +264,7 @@ def write_bundle(
             else:
                 header = f"{axis},{kind}_{unit_name}"
                 columns = [x, values]
-            texts[file] = _table_text(header, ",", *columns)
+            texts[file] = _table_text(header, ",", *columns, gaps=kind == "group_delay")
         entry["file"] = file
         observations[name] = entry
 

@@ -33,15 +33,17 @@ from .model import (
 )
 from .parser import normalize_model, resolved_radiation_space_for_term
 from .solve import (
+    BESIDE,
+    DIFFERENCE,
     SolvedFrequencySweep,
     checked_frequencies,
     round_horn_pressure,
     round_horn_volume_velocity,
     radiator_observation_pressure,
     radiator_spl,
+    solve_beside,
     solve_frequency_point,
     solve_frequency_sweep,
-    summed_radiator_observation_pressure,
     summed_radiator_spl,
     waveguide_line_profile_particle_velocity,
     waveguide_line_profile_pressure,
@@ -49,6 +51,7 @@ from .solve import (
 )
 
 DUCT_MAX_KL = 0.5  # there the reactance of an open pipe is 9 % above the mass of a duct
+NULL_WIDTH = 1e-9  # a response this close to a zero, relative to the frequency, is rounding error
 
 
 @dataclass(slots=True, frozen=True)
@@ -179,6 +182,11 @@ def run_simulation(model_dict: Mapping[str, Any], frequencies_hz: Sequence[float
     system = assemble_system(normalized_model)
     sweep = solve_frequency_sweep(normalized_model, system, frequencies_hz)
     series, units, observation_types = _evaluate_supported_observations(normalized_model, system, sweep)
+    for name, kind in observation_types.items():
+        if kind == "group_delay" and np.any(missing := np.isnan(series[name])):
+            at = ", ".join(f"{f:.6g}" for f in sweep.frequency_hz[missing][:5])
+            more = ", ..." if np.count_nonzero(missing) > 5 else ""
+            warnings.append(f"{name}: no group delay (nan) at {at}{more} Hz: the response is zero there and has no phase.")
 
     return SimulationResult(
         model=normalized_model,
@@ -231,9 +239,14 @@ def _evaluate_supported_observations(
     units: dict[str, str] = {}
     observation_types: dict[str, str] = {}
 
+    beside = None
     for obs in model.observations:
         observation_types[obs.id] = obs.type
-        value, unit = _evaluate_observation(model, system, sweep, obs, series)
+        if obs.type == "group_delay":
+            beside = beside or solve_beside(model, system, sweep)
+            value, unit = _group_delay_s(model, (system, sweep), beside, obs), "s"
+        else:
+            value, unit = _evaluate_observation(model, system, sweep, obs)
         series[obs.id] = value
         units[obs.id] = unit
 
@@ -245,7 +258,6 @@ def _evaluate_observation(
     system: AssembledSystem,
     sweep: SolvedFrequencySweep,
     obs: Observation,
-    resolved_series: Mapping[str, np.ndarray | LineProfileResult],
 ) -> tuple[np.ndarray | LineProfileResult, str]:
     data = obs.data
     otype = obs.type
@@ -315,36 +327,51 @@ def _evaluate_observation(
             values=profile.values.copy(),
         ), unit
 
-    if otype == "group_delay":
-        target_id = str(data["target"])
-        target_series = resolved_series.get(target_id)
-        if target_series is None:
-            raise ValueError(f"group_delay target {target_id!r} has not been evaluated")
-        if isinstance(target_series, LineProfileResult):
-            raise NotImplementedError("group_delay does not support line_profile targets in os_lem.api")
-        # SPL is a real-valued dB magnitude; its angle is not acoustic phase.
-        # Recover the SAME complex pressure that generated the target SPL,
-        # including its radiation, distance and coherent-sum conventions.
-        target_observation = next(o for o in model.observations if o.id == target_id)
-        flight_s = 0.0
-        if target_observation.type in ("spl", "spl_sum"):
-            target_series = _observation_pressure(model, system, sweep, target_observation)
-            flight_s = min(source["distance_m"] for source in spl_sources(model, target_observation)) / C0
-        elif not np.iscomplexobj(target_series):
-            raise ValueError("group_delay requires a complex response or an SPL observation")
-        if len(sweep.frequency_hz) < 3:
-            raise ValueError("group_delay requires at least three frequencies")
-        if np.any(np.diff(sweep.frequency_hz) <= 0):
-            raise ValueError("group_delay requires strictly increasing frequencies")
-        # The flight over the shortest distance is known: added as a number, it cannot turn the
-        # phase by half a turn between two frequencies (at 1 m, that takes a step of 172 Hz).
-        omega = 2.0 * np.pi * sweep.frequency_hz
-        phase = np.unwrap(np.angle(target_series * np.exp(1j * omega * flight_s)))
-        return flight_s - np.gradient(phase, omega), "s"
-
     raise NotImplementedError(
         f"Observation type {otype!r} is not supported by os_lem.api"
     )
+
+
+def _group_delay_s(
+    model: NormalizedModel,
+    solved: tuple[AssembledSystem, SolvedFrequencySweep],
+    beside: Sequence[tuple[AssembledSystem, SolvedFrequencySweep]],
+    observation: Observation,
+) -> np.ndarray:
+    """-d(phase)/d(omega) at each frequency by itself, so the spacing of the frequencies does not matter.
+
+    With the response X it is -Im(X' / X). Each source's flight is differentiated exactly and only the
+    rest numerically: over a long distance the flight turns the phase even within the small step.
+    NaN where the response is zero.
+    """
+    target = next(o for o in model.observations if o.id == observation.data["target"])
+    if target.type == "line_profile":
+        raise NotImplementedError("group_delay does not support line_profile targets in os_lem.api")
+    if target.type == "group_delay":
+        raise ValueError("group_delay requires a complex response or an SPL observation")
+    if np.any(np.diff(solved[1].frequency_hz) <= 0):
+        raise ValueError("group_delay requires strictly increasing frequencies")
+
+    # SPL is a level without a phase: take the pressures behind it.
+    if target.type in ("spl", "spl_sum"):
+        flights_s = [source["distance_m"] / C0 for source in spl_sources(model, target)]
+        at, *around = (np.array(_source_pressures(model, *state, target)) for state in (solved, *beside))
+    else:
+        flights_s = [0.0]
+        at, *around = (np.array([_evaluate_observation(model, *state, target)[0]]) for state in (solved, *beside))
+
+    # Rows are sources, columns frequencies.
+    omega = solved[1].omega_rad_s
+    flight_s = np.array(flights_s)[:, None]
+    change = sum(
+        weight * part * np.exp(1j * (sweep.omega_rad_s - omega) * flight_s)
+        for (_, weight), part, (_, sweep) in zip(DIFFERENCE, around, beside, strict=True)
+    )
+    slope = np.sum(change / (BESIDE * omega) - 1j * flight_s * at, axis=0)
+    response = np.sum(at, axis=0)
+    # Near a zero the response is slope * (distance to the zero).
+    null = np.abs(response) <= NULL_WIDTH * omega * np.abs(slope)
+    return np.where(null, np.nan, -np.imag(slope / np.where(null, 1.0, response)))
 
 
 def spl_sources(model: NormalizedModel, observation: Observation) -> list[dict[str, Any]]:
@@ -370,7 +397,6 @@ def spl_sources(model: NormalizedModel, observation: Observation) -> list[dict[s
     return sources
 
 
-
 def _observation_pressure(
     model: NormalizedModel,
     system: AssembledSystem,
@@ -378,21 +404,27 @@ def _observation_pressure(
     observation: Observation,
 ) -> np.ndarray:
     """Complex pressure of an spl or spl_sum observation, with its distance and radiation settings."""
+    return sum(_source_pressures(model, system, sweep, observation))
+
+
+def _source_pressures(
+    model: NormalizedModel,
+    system: AssembledSystem,
+    sweep: SolvedFrequencySweep,
+    observation: Observation,
+) -> list[np.ndarray]:
+    """Complex pressure from each of ``spl_sources``, in that order."""
     data = observation.data
     if "angle_deg" in data:
-        angle = data["angle_deg"]
         distance_m = data.get("distance", 1.0)
-        return round_horn_pressure(sweep, system, str(data["target"]), angle, distance_m)[:, 0]
+        return [round_horn_pressure(sweep, system, str(data["target"]), data["angle_deg"], distance_m)[:, 0]]
     space = _resolve_radiation_space(model, data.get("radiation_space"))
-    if observation.type == "spl":
-        return radiator_observation_pressure(
-            sweep,
-            system,
-            str(data["target"]),
-            data.get("distance", 1.0),
-            radiation_space=space,
+    return [
+        radiator_observation_pressure(
+            sweep, system, str(term["target"]), term.get("distance", 1.0), term.get("radiation_space", space)
         )
-    return summed_radiator_observation_pressure(sweep, system, data["terms"], radiation_space=space)
+        for term in (data["terms"] if observation.type == "spl_sum" else [data])
+    ]
 
 
 def _evaluate_element_observation(

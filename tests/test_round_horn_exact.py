@@ -49,6 +49,36 @@ def test_baffled_piston(ka):
     assert abs(s.pressure_rms_pa(z, 0.0) - axis) < 5e-3 * abs(axis)
 
 
+@pytest.mark.parametrize("f", [200, 2000, 10000, 30000])
+def test_group_delay_of_a_cap_on_a_sphere(f):
+    """The solver's own frequency derivative, 0 to 150 degrees off axis."""
+    a, step = 0.05, 1e-5
+    t = np.linspace(0, np.pi, 241)
+    points = [(a * np.cos(s), a * np.sin(s)) for s in t]
+    points[0], points[-1] = (a, 0.0), (-a, 0.0)
+    solution = solve_round_body(RoundBody(tuple(points), tuple(range(40))), f)
+    angles = np.deg2rad([0, 30, 60, 90, 150])
+
+    def delay(pressure):
+        turn = np.angle(pressure(f * (1 + step)) / pressure(f * (1 - step)))
+        return -turn / (4 * np.pi * f * step)
+
+    ours = delay(lambda x: solution.beside(x).pressure_rms_pa(np.cos(angles), np.sin(angles)))
+    exact = delay(lambda x: cap_on_sphere_pressure(x, a, np.pi / 6, 1.0, angles))
+    np.testing.assert_allclose(ours, exact, atol=5e-7)
+
+
+def test_impedance_slope_of_a_baffled_piston():
+    a = 0.05
+    for ka in (0.05, 0.5, 2.0, 10.0):
+        s = solve_round_body(RoundBody(((0.0, 0.0), (0.0, a)), baffled=True), ka * C0 / (2 * np.pi * a))
+        low, high = (1 - j1(2 * x) / x + 1j * struve(1, 2 * x) / x for x in (ka * (1 - 1e-5), ka * (1 + 1e-5)))
+        beside = s.beside(s.frequency_hz * 1.001)
+        slope = (beside.source_impedance_normalized - s.source_impedance_normalized) / (0.001 * ka)
+        exact = (high - low) / (2e-5 * ka)
+        assert abs(slope - exact) < 0.015 * abs(exact)
+
+
 def test_invalid_outlines_are_rejected():
     for points, baffled in (
         (((0, 0.01), (0, 0.02)), True),

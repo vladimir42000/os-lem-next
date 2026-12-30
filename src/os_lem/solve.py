@@ -6,7 +6,7 @@ Time convention: exp(+j*omega*t).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -34,6 +34,7 @@ from .model import (
     VolumeElement,
     Waveguide1DElement,
 )
+from .round_horn import RoundSolution
 
 
 @dataclass(slots=True, frozen=True)
@@ -581,6 +582,40 @@ def solve_frequency_sweep(
         waveguide_endpoint_velocity=waveguide_endpoint_velocity,
         source_voltage_rms=model.driver.source_voltage_rms,
     )
+
+
+BESIDE = 1e-5  # relative frequency step of a derivative: rounding and curvature both stay small
+# Step and weight of each point of a fourth-order difference.
+DIFFERENCE = ((-2, 1 / 12), (-1, -2 / 3), (1, 2 / 3), (2, -1 / 12))
+
+
+@dataclass(slots=True)
+class _RoundHornBeside(RoundHornElement):
+    """A round horn at frequencies right beside solved ones, without a field solution of its own."""
+
+    solved_hz: np.ndarray
+
+    def unit_solution(self, frequency_hz: float) -> RoundSolution:
+        nearest = float(self.solved_hz[np.argmin(np.abs(self.solved_hz - frequency_hz))])
+        return RoundHornElement.unit_solution(self, nearest).beside(frequency_hz)
+
+
+def solve_beside(
+    model: NormalizedModel, system: AssembledSystem, sweep: SolvedFrequencySweep
+) -> list[tuple[AssembledSystem, SolvedFrequencySweep]]:
+    """The sweep again for each step of DIFFERENCE, every frequency f moved by step * BESIDE * f; each with its system."""
+
+    def nearby(element: AssembledElement) -> AssembledElement:
+        if element.kind != "round_horn":
+            return element
+        horn = {f.name: getattr(element.payload, f.name) for f in fields(RoundHornElement)}
+        return replace(element, payload=_RoundHornBeside(**horn, solved_hz=sweep.frequency_hz))
+
+    system = replace(system, shunt_elements=tuple(map(nearby, system.shunt_elements)))
+    return [
+        (system, solve_frequency_sweep(model, system, sweep.frequency_hz * (1.0 + step * BESIDE)))
+        for step, _ in DIFFERENCE
+    ]
 
 
 def _find_radiator_element(system: AssembledSystem, radiator_id: str) -> AssembledElement:
