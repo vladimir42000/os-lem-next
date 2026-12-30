@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .constants import AIR, Air
 from .round_horn import RoundBody, RoundSolution, unit_velocity_solution
 
 
@@ -73,9 +74,9 @@ class RoundHornElement:
     throat_area_m2: float
     mouth_z_m: float  # in the coordinates of ``body``; SPL distances start here
 
-    def unit_solution(self, frequency_hz: float) -> RoundSolution:
+    def unit_solution(self, frequency_hz: float, air: Air) -> RoundSolution:
         """Field for a throat velocity of 1 m/s RMS."""
-        return unit_velocity_solution(self.body, frequency_hz)
+        return unit_velocity_solution(self.body, frequency_hz, air)
 
 
 @dataclass(slots=True)
@@ -96,3 +97,4 @@ class NormalizedModel:
     observations: list[Observation] = field(default_factory=list)
     node_order: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
+    air: Air = AIR

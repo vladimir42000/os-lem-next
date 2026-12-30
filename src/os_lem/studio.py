@@ -25,7 +25,6 @@ import yaml
 from scipy.interpolate import PchipInterpolator
 
 from .api import SimulationResult, run_simulation
-from .constants import C0
 from .errors import OSLemError
 from .files import read_response, write_bundle
 from .model import NormalizedModel
@@ -91,7 +90,7 @@ def curves(result: SimulationResult) -> dict[str, Any]:
         "impedance_phase_deg": _listed(np.angle(result.zin_complex_ohm, deg=True)),
         "excursion_peak_mm": _listed(result.cone_excursion_peak_mm),
         "spl_db": {str(angle): _listed(result.series[f"spl_{angle}deg"]) for angle in SPL_ANGLES_DEG},
-        "group_delay_ms": _listed((result.series["group_delay"] - DISTANCE_M / C0) * 1e3),
+        "group_delay_ms": _listed((result.series["group_delay"] - DISTANCE_M / result.model.air.sound_speed_m_per_s) * 1e3),
         "polar": {
             "angle_deg": angles.tolist(),
             "spl_db": _listed(result.polar_spl_db(horn.id, angles, DISTANCE_M)),
@@ -103,11 +102,11 @@ def curves(result: SimulationResult) -> dict[str, Any]:
 def simulate(request: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
     """Progress messages, then the curves."""
     model, frequencies = build_model(request), sweep_hz(request)
-    horn = normalize_model(model)[0].round_horns[0]  # refuses a bad model before the long part
+    normalized = normalize_model(model)[0]  # refuses a bad model before the long part
     for done, frequency in enumerate(frequencies):
         yield {"done": done, "of": len(frequencies)}
         with _solving:
-            horn.unit_solution(float(frequency))  # remembered, so run_simulation finds it
+            normalized.round_horns[0].unit_solution(float(frequency), normalized.air)  # remembered, so run_simulation finds it
     with _solving:
         result = run_simulation(model, frequencies)
         answer = curves(result)

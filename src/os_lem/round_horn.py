@@ -17,7 +17,7 @@ from typing import Sequence
 import numpy as np
 from scipy.special import eval_legendre, spherical_jn, spherical_yn
 
-from .constants import C0, P_REF, RHO0
+from .constants import AIR, P_REF, Air
 
 Point = tuple[float, float]
 
@@ -83,6 +83,7 @@ class RoundSolution:
     source_impedance_pa_s_m3: complex  # mean source pressure / volume velocity
     source_area_m2: float
     unknowns: int
+    air: Air
     _centre_z_m: float
     _radius_m: float
     _coefficients: np.ndarray
@@ -93,7 +94,7 @@ class RoundSolution:
     @property
     def source_impedance_normalized(self) -> complex:
         """Source impedance divided by rho*c/area."""
-        return self.source_impedance_pa_s_m3 * self.source_area_m2 / (RHO0 * C0)
+        return self.source_impedance_pa_s_m3 * self.source_area_m2 / self.air.impedance_pa_s_per_m
 
     def beside(self, frequency_hz: float) -> RoundSolution:
         """This solution continued to a frequency very close by, to first order.
@@ -115,7 +116,7 @@ class RoundSolution:
         distance = np.hypot(z, r)
         if np.any(distance < self._radius_m * (1 - 1e-9)):
             raise ValueError(f"points must be at least {self._radius_m:.3f} m from z = {self._centre_z_m:.3f} m")
-        k = 2 * np.pi * self.frequency_hz / C0
+        k = 2 * np.pi * self.frequency_hz / self.air.sound_speed_m_per_s
         total = np.zeros(np.broadcast(z, r).shape, dtype=complex)
         for n, a in enumerate(self._coefficients):
             total = total + a * _hankel(n, k * distance) / _hankel(n, k * self._radius_m) * eval_legendre(n, z / distance)
@@ -140,6 +141,7 @@ def solve_round_body(
     *,
     order: int = 6,
     elements_per_wavelength: float = 2.0,
+    air: Air = AIR,
 ) -> RoundSolution:
     """Radiation of a body whose source segments move with a given normal velocity.
 
@@ -157,8 +159,8 @@ def solve_round_body(
         raise ValueError("order must be >= 2 and elements_per_wavelength > 0")
 
     outline = np.asarray(body.points, dtype=float)
-    k = 2 * np.pi * frequency_hz / C0
-    wavelength = C0 / frequency_hz
+    k = 2 * np.pi * frequency_hz / air.sound_speed_m_per_s
+    wavelength = air.sound_speed_m_per_s / frequency_hz
     if body.baffled:
         centre = 0.0
         extent = float(np.max(outline[:, 1]))
@@ -209,7 +211,7 @@ def solve_round_body(
     u, v = space.TnT()
     a = ng.BilinearForm(weight * (ng.grad(u) * ng.grad(v) - k * k * u * v) * ng.dx, symmetric=True)
     mass = ng.BilinearForm(weight * u * v * ng.dx, symmetric=True)
-    load = ng.LinearForm(-1j * k * RHO0 * C0 * ng.x * v * ng.ds("source"))
+    load = ng.LinearForm(-1j * k * air.impedance_pa_s_per_m * ng.x * v * ng.ds("source"))
     with ng.TaskManager():
         a.Assemble()
         mass.Assemble()
@@ -247,19 +249,20 @@ def solve_round_body(
         source_impedance_pa_s_m3=complex(np.conj(mean)) / area,
         source_area_m2=float(area),
         unknowns=int(space.ndof),
+        air=air,
         _centre_z_m=centre,
         _radius_m=float(radius),
         _coefficients=np.conj(coefficients) * velocity_rms_m_s,
-        _impedance_slope=complex(np.conj(mean_slope)) / area / C0,
-        _coefficients_slope=np.conj(coefficients_slope) * velocity_rms_m_s / C0,
+        _impedance_slope=complex(np.conj(mean_slope)) / area / air.sound_speed_m_per_s,
+        _coefficients_slope=np.conj(coefficients_slope) * velocity_rms_m_s / air.sound_speed_m_per_s,
     )
 
 
 @lru_cache(maxsize=4096)
-def unit_velocity_solution(body: RoundBody, frequency_hz: float) -> RoundSolution:
+def unit_velocity_solution(body: RoundBody, frequency_hz: float, air: Air = AIR) -> RoundSolution:
     """Remembered ``solve_round_body`` at 1 m/s RMS.
 
     The field does not depend on the driver, so changing a driver or a chamber
     costs no new field solution.
     """
-    return solve_round_body(body, frequency_hz)
+    return solve_round_body(body, frequency_hz, air=air)

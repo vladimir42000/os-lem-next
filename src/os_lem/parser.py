@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from .constants import Air
 from .driver import normalize_driver
 from .elements.radiator import default_radiation_space_for_model, normalize_radiation_space
 from .elements.waveguide_1d import check_profile_name
@@ -28,7 +29,7 @@ from .model import (
 from .topology import validate_topology
 from .units import read_value
 
-_TOP_LEVEL_ALLOWED = {"driver", "elements", "observations", "output", "meta"}
+_TOP_LEVEL_ALLOWED = {"driver", "elements", "observations", "output", "meta", "air"}
 
 _ALLOWED_ELEMENT_TYPES = {"volume", "duct", "waveguide_1d", "radiator", "round_horn"}
 _ALLOWED_RADIATOR_MODELS = {"infinite_baffle_piston", "unflanged_piston", "flanged_piston"}
@@ -48,6 +49,9 @@ _OBSERVATION_KEYS = {
 }
 _TERM_KEYS = {"target", "distance", "angle_deg", "radiation_space", "observable_contract"}
 _LINE_PROFILE_QUANTITIES = ("pressure", "volume_velocity", "particle_velocity")
+
+# Field of the air, its name in ``Air`` and its quantity.
+_AIR_KEYS = {"sound_speed": ("sound_speed_m_per_s", "speed"), "density": ("density_kg_per_m3", "density")}
 
 _VOLUME_KEYS = {"id", "type", "node", "value"}
 _DUCT_KEYS = {"id", "type", "node_a", "node_b", "length", "area", "loss"}
@@ -117,6 +121,16 @@ def _require_top_level(data: dict[str, Any]) -> None:
         raise SchemaError("Missing top-level 'observations'")
 
 
+def _read_air(raw: Any) -> Air:
+    """What is left out keeps its default."""
+    if not isinstance(raw, dict):
+        raise SchemaError(f"Top-level 'air' must be a mapping with {' and '.join(_AIR_KEYS)}")
+    _refuse_unknown(raw, set(_AIR_KEYS), "air")
+    return Air(**{
+        _AIR_KEYS[key][0]: read_value(f"air.{key}", value, _AIR_KEYS[key][1], above=0.0) for key, value in raw.items()
+    })
+
+
 def _validate_radiation_space_field(space: Any, context: str) -> str:
     if not isinstance(space, str):
         raise ValidationError(f"{context} radiation_space must be a string")
@@ -151,11 +165,13 @@ def _shape_quantity(arg: str) -> str:
     return next((quantity for ending, quantity in endings.items() if arg.endswith(ending)), "number")
 
 
-def _parse_shape(raw: dict[str, Any], context: str) -> HornProfile:
+def _parse_shape(raw: dict[str, Any], context: str, air: Air) -> HornProfile:
     name = raw.get("shape")
     if name not in SHAPES:
         raise ValidationError(f"{context}.shape {name!r} is not supported; expected one of {', '.join(SHAPES)}")
-    parameters = inspect.signature(SHAPES[name]).parameters
+    parameters = dict(inspect.signature(SHAPES[name]).parameters)
+    # A cutoff frequency is a size only together with a speed of sound: that of the model, not a field of the shape.
+    from_air = {"sound_speed_m_per_s": air.sound_speed_m_per_s} if parameters.pop("sound_speed_m_per_s", None) else {}
     keys = {key: arg for key, arg in _SHAPE_KEY_ARGS.items() if arg in parameters}
     keys.update({arg: arg for arg in parameters if arg not in _SHAPE_KEY_ARGS.values()})
     unknown = sorted(set(raw) - set(keys) - {"shape"})
@@ -170,18 +186,18 @@ def _parse_shape(raw: dict[str, Any], context: str) -> HornProfile:
         if key != "shape"
     }
     try:
-        return SHAPES[name](**values)
+        return SHAPES[name](**values, **from_air)
     except ValueError as exc:
         raise ValidationError(f"{context}: {exc}") from exc
 
 
-def _normalize_shaped_waveguide(raw: dict[str, Any]) -> dict[str, Any]:
+def _normalize_shaped_waveguide(raw: dict[str, Any], air: Air) -> dict[str, Any]:
     """Fill in length, end areas and area table from the shape."""
     context = f"waveguide_1d[{raw.get('id')}].profile"
     given = sorted({"length", "area_start", "area_end"} & set(raw))
     if given:
         raise ValidationError(f"{context} has a shape, which already sets {given}")
-    table = _parse_shape(raw["profile"], context).area_law
+    table = _parse_shape(raw["profile"], context, air).area_law
     if table is None:
         raise ValidationError(f"{context}: the wall turns back, so there is no 1D model; use round_horn")
     return {
@@ -193,7 +209,7 @@ def _normalize_shaped_waveguide(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _normalize_round_horn(raw: dict[str, Any]) -> RoundHornElement:
+def _normalize_round_horn(raw: dict[str, Any], air: Air) -> RoundHornElement:
     unknown = sorted(set(raw.keys()) - _ROUND_HORN_KEYS)
     if unknown:
         raise ValidationError(f"Unknown round_horn fields: {unknown}")
@@ -202,7 +218,7 @@ def _normalize_round_horn(raw: dict[str, Any]) -> RoundHornElement:
             raise ValidationError(f"Missing required round_horn field: {req}")
     context = f"round_horn[{raw['id']}]"
     if isinstance(raw["profile"], dict):
-        profile = _parse_shape(raw["profile"], f"{context}.profile").wall
+        profile = _parse_shape(raw["profile"], f"{context}.profile", air).wall
     else:
         profile = _parse_outline(raw["profile"], f"{context}.profile")
     outside = raw.get("outside")
@@ -231,13 +247,13 @@ def _normalize_round_horn(raw: dict[str, Any]) -> RoundHornElement:
     )
 
 
-def _normalize_element(raw: dict[str, Any]):
+def _normalize_element(raw: dict[str, Any], air: Air):
     etype = raw.get("type")
     if etype not in _ALLOWED_ELEMENT_TYPES:
         raise ValidationError(f"Unsupported element type: {etype!r}")
 
     if etype == "round_horn":
-        return _normalize_round_horn(raw)
+        return _normalize_round_horn(raw, air)
 
     if etype == "volume":
         unknown = sorted(set(raw.keys()) - _VOLUME_KEYS)
@@ -272,7 +288,7 @@ def _normalize_element(raw: dict[str, Any]):
 
     if etype == "waveguide_1d":
         if isinstance(raw.get("profile"), dict):
-            raw = _normalize_shaped_waveguide(raw)
+            raw = _normalize_shaped_waveguide(raw, air)
         unknown = sorted(set(raw.keys()) - _WAVEGUIDE_KEYS)
         if unknown:
             raise ValidationError(f"Unknown waveguide_1d fields: {unknown}")
@@ -390,6 +406,8 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
     if isinstance(meta, dict) and "radiation_space" in meta:
         _validate_radiation_space_field(meta["radiation_space"], "meta")
 
+    air = _read_air(data["air"]) if "air" in data else Air()
+
     driver_raw = data["driver"]
     if not isinstance(driver_raw, dict):
         raise SchemaError("Top-level 'driver' must be a mapping")
@@ -403,7 +421,7 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
 
     warnings: list[str] = []
 
-    driver, driver_warnings = normalize_driver(driver_raw)
+    driver, driver_warnings = normalize_driver(driver_raw, air)
     warnings.extend(driver_warnings)
 
     ids: set[str] = {driver.id}
@@ -427,7 +445,7 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
     for raw in elements_raw:
         if not isinstance(raw, dict):
             raise SchemaError("Each element entry must be a mapping")
-        elem = _normalize_element(raw)
+        elem = _normalize_element(raw, air)
         if elem.id in ids:
             raise ValidationError(f"Duplicate id detected: {elem.id}")
         ids.add(elem.id)
@@ -470,6 +488,7 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
         observations=observations,
         node_order=node_order,
         metadata=dict(data.get("meta", {})),
+        air=air,
     )
 
     _validate_observation_references(model)

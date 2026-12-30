@@ -16,7 +16,7 @@ from .assemble import (
     AssembledElement,
     AssembledSystem,
 )
-from .constants import P_REF
+from .constants import P_REF, Air
 from .errors import ValidationError
 from .elements.duct import duct_admittance
 from .elements.radiator import on_axis_gain, radiator_impedance, radiator_observation_transfer
@@ -145,7 +145,7 @@ class SolvedFrequencySweep:
         return self.source_voltage_rms / self.coil_current
 
 
-def _waveguide_segments(omega: float, payload: Waveguide1DElement) -> tuple[complex, np.ndarray]:
+def _waveguide_segments(omega: float, payload: Waveguide1DElement, air: Air) -> tuple[complex, np.ndarray]:
     """Propagation constant, and characteristic impedance of each segment."""
     areas = segment_midpoint_areas(
         payload.length_m,
@@ -154,7 +154,7 @@ def _waveguide_segments(omega: float, payload: Waveguide1DElement) -> tuple[comp
         payload.segments,
         profile=payload.profile,
     )
-    gamma, zc = propagation_and_impedance(omega, areas, float(payload.loss or 0.0), payload.flow_resistivity)
+    gamma, zc = propagation_and_impedance(omega, areas, float(payload.loss or 0.0), payload.flow_resistivity, air)
     # Per metre a line absorbs Re(gamma Zc) |flow|^2 + Re(gamma / Zc) |pressure|^2. The stuffing
     # law is a fit to measurements; extended to very low frequencies it makes this negative.
     if np.any((gamma * zc).real < 0) or np.any((gamma / zc).real < 0):
@@ -167,7 +167,7 @@ def _waveguide_segments(omega: float, payload: Waveguide1DElement) -> tuple[comp
     return gamma, zc
 
 
-def _waveguide_wave_response(omega: float, payload: Waveguide1DElement) -> np.ndarray:
+def _waveguide_wave_response(omega: float, payload: Waveguide1DElement, air: Air) -> np.ndarray:
     """Pressure and flow along a waveguide for a wave of 1 Pa sent into either end.
 
     Shape (segments + 1, 2, 2): segment boundary; pressure (Pa) or flow towards
@@ -180,7 +180,7 @@ def _waveguide_wave_response(omega: float, payload: Waveguide1DElement) -> np.nd
     by exp(-gamma dx) on its way. No division, and no growing exponential.
     """
     n = payload.segments
-    gamma, zc = _waveguide_segments(omega, payload)
+    gamma, zc = _waveguide_segments(omega, payload, air)
     travel = np.exp(-gamma * payload.length_m / n)
     # The unknowns alternate: pressure, and flow times this impedance.
     scale = abs(zc[0])
@@ -223,7 +223,7 @@ def _waveguide_sample_profile_quantity(
     assert isinstance(payload, Waveguide1DElement)
 
     pressure, flow = point.waveguide_states[waveguide_id].T
-    gamma, zc = _waveguide_segments(point.omega_rad_s, payload)
+    gamma, zc = _waveguide_segments(point.omega_rad_s, payload, system.air)
     dx = payload.length_m / payload.segments
     x_m = np.linspace(0.0, payload.length_m, points, dtype=float)
     left = np.minimum((x_m / dx).astype(int), payload.segments - 1)
@@ -274,20 +274,20 @@ def build_acoustic_matrix(system: AssembledSystem, frequency_hz: float) -> Acous
         if element.kind == "volume":
             payload = element.payload
             assert isinstance(payload, VolumeElement)
-            y = volume_admittance(omega, payload.value_m3)
+            y = volume_admittance(omega, payload.value_m3, system.air)
             Yaa[element.node_a, element.node_a] += y
 
         elif element.kind == "radiator":
             payload = element.payload
             assert isinstance(payload, RadiatorElement)
-            z = radiator_impedance(payload.model, omega, payload.area_m2)
+            z = radiator_impedance(payload.model, omega, payload.area_m2, system.air)
             y = 1.0 / z
             Yaa[element.node_a, element.node_a] += y
 
         elif element.kind == "round_horn":
             payload = element.payload
             assert isinstance(payload, RoundHornElement)
-            z = payload.unit_solution(frequency_hz).source_impedance_pa_s_m3
+            z = payload.unit_solution(frequency_hz, system.air).source_impedance_pa_s_m3
             Yaa[element.node_a, element.node_a] += 1.0 / z
 
         else:
@@ -301,7 +301,7 @@ def build_acoustic_matrix(system: AssembledSystem, frequency_hz: float) -> Acous
         if element.kind == "duct":
             payload = element.payload
             assert isinstance(payload, DuctElement)
-            y = duct_admittance(omega, payload.length_m, payload.area_m2)
+            y = duct_admittance(omega, payload.length_m, payload.area_m2, system.air)
 
             Yaa[i, i] += y
             Yaa[j, j] += y
@@ -311,7 +311,7 @@ def build_acoustic_matrix(system: AssembledSystem, frequency_hz: float) -> Acous
         elif element.kind == "waveguide_1d":
             payload = element.payload
             assert isinstance(payload, Waveguide1DElement)
-            response = _waveguide_wave_response(omega, payload)
+            response = _waveguide_wave_response(omega, payload, system.air)
             wave = n + 2 * len(waveguide_responses)
             waves = slice(wave, wave + 2)
             matrix[i, waves] += response[0, 1]
@@ -595,9 +595,9 @@ class _RoundHornBeside(RoundHornElement):
 
     solved_hz: np.ndarray
 
-    def unit_solution(self, frequency_hz: float) -> RoundSolution:
+    def unit_solution(self, frequency_hz: float, air: Air) -> RoundSolution:
         nearest = float(self.solved_hz[np.argmin(np.abs(self.solved_hz - frequency_hz))])
-        return RoundHornElement.unit_solution(self, nearest).beside(frequency_hz)
+        return RoundHornElement.unit_solution(self, nearest, air).beside(frequency_hz)
 
 
 def solve_beside(
@@ -625,11 +625,11 @@ def _find_radiator_element(system: AssembledSystem, radiator_id: str) -> Assembl
     raise ValueError(f"unknown radiator id {radiator_id!r}")
 
 
-def round_horn_volume_velocity(sweep: SolvedFrequencySweep, element: AssembledElement) -> np.ndarray:
+def round_horn_volume_velocity(sweep: SolvedFrequencySweep, element: AssembledElement, air: Air) -> np.ndarray:
     """RMS volume velocity into the throat of a round horn."""
     payload = element.payload
     assert isinstance(payload, RoundHornElement)
-    impedance = np.array([payload.unit_solution(float(f)).source_impedance_pa_s_m3 for f in sweep.frequency_hz])
+    impedance = np.array([payload.unit_solution(float(f), air).source_impedance_pa_s_m3 for f in sweep.frequency_hz])
     return sweep.pressures[:, element.node_a] / impedance
 
 
@@ -653,8 +653,8 @@ def round_horn_pressure(
         raise ValueError("a horn in an infinite baffle has no field beyond 90 degrees")
     z = payload.mouth_z_m + distance_m * np.cos(angles)
     r = distance_m * np.abs(np.sin(angles))
-    velocity = round_horn_volume_velocity(sweep, element) / payload.throat_area_m2
-    unit = np.array([payload.unit_solution(float(f)).pressure_rms_pa(z, r) for f in sweep.frequency_hz])
+    velocity = round_horn_volume_velocity(sweep, element, system.air) / payload.throat_area_m2
+    unit = np.array([payload.unit_solution(float(f), system.air).pressure_rms_pa(z, r) for f in sweep.frequency_hz])
     return unit * velocity[:, None]
 
 
@@ -687,11 +687,11 @@ def radiator_observation_pressure(
     for idx, (omega, node_pressure) in enumerate(zip(sweep.omega_rad_s, node_pressures, strict=True)):
         # The flow that leaves through this radiator. On the driver's node it is
         # not the cone flow when a chamber or a duct shares that node.
-        q_rad = node_pressure / radiator_impedance(payload.model, float(omega), payload.area_m2)
+        q_rad = node_pressure / radiator_impedance(payload.model, float(omega), payload.area_m2, system.air)
         h_q = radiator_observation_transfer(
-            payload.model, float(omega), distance_m, radiation_space=radiation_space
+            payload.model, float(omega), distance_m, radiation_space=radiation_space, air=system.air
         )
-        gain = on_axis_gain(payload.model, float(omega), payload.area_m2, radiation_space)
+        gain = on_axis_gain(payload.model, float(omega), payload.area_m2, radiation_space, system.air)
         observation_pressure[idx] = h_q * gain * q_rad
 
     return observation_pressure

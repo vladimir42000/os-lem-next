@@ -12,6 +12,8 @@ from .errors import SchemaError, ValidationError
 _UNITS: dict[str, dict[str, float]] = {
     "number": {},
     "length": {"m": 1.0, "cm": 1e-2, "mm": 1e-3},
+    "speed": {"m/s": 1.0},
+    "density": {"kg/m3": 1.0},
     "area": {"m2": 1.0, "cm2": 1e-4, "mm2": 1e-6},
     "volume": {"m3": 1.0, "l": 1e-3, "ml": 1e-6, "dm3": 1e-3, "cm3": 1e-6},
     "frequency": {"Hz": 1.0, "kHz": 1e3},
