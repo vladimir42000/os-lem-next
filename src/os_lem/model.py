@@ -14,7 +14,7 @@ class Driver:
     Re: float
     Le: float
     Bl: float
-    Mms: float
+    Mmd: float  # bare moving mass, kg: the air is added by the elements on the nodes
     Cms: float
     Rms: float
     Sd: float

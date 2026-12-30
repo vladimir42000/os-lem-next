@@ -9,7 +9,7 @@ driver:
   Re: 6 ohm
   Le: 0.1 mH
   Bl: 8
-  Mms: 0.001
+  Mmd: 0.001
   Cms: 5e-5
   Rms: 0.5
   Sd: 15 cm2

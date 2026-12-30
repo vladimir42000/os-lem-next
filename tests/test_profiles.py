@@ -144,7 +144,7 @@ def test_closed_back_refuses_to_cross_the_wall():
 def _model(element):
     return {
         "driver": {
-            "id": "drv1", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mms": 0.001,
+            "id": "drv1", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mmd": 0.001,
             "Cms": 5e-5, "Rms": 0.5, "Sd": 0.0015, "source_voltage_rms": 2.83,
             "node_front": "front", "node_rear": "rear",
         },

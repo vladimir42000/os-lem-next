@@ -70,6 +70,8 @@ def _independent_pressure(enclosure, frequency_hz):
     mass = 1.0 / ((2.0 * np.pi * 34.0)**2 * compliance)
     resistance = 2.0 * np.pi * 34.0 * mass / 4.1
     force_factor = np.sqrt(2.0 * np.pi * 34.0 * mass * 5.8 / .42)
+    # Fs holds the air on both sides of the cone in free air; here the loads below bring the air.
+    bare_mass = mass - 8.0 / 3.0 * RHO0 * (sd / np.pi) ** 1.5
     front_load = np.array([radiator_impedance("infinite_baffle_piston", x, sd) for x in w])
 
     if enclosure == "closed_box":
@@ -91,7 +93,7 @@ def _independent_pressure(enclosure, frequency_hz):
             rear_load = (a * outlet_load + b) / (c * outlet_load + a)
             outlet_ratio = 1.0 / (c * outlet_load + a)
 
-    mechanical = resistance + 1j * w * mass + 1.0 / (1j * w * compliance) + sd**2 * (front_load + rear_load)
+    mechanical = resistance + 1j * w * bare_mass + 1.0 / (1j * w * compliance) + sd**2 * (front_load + rear_load)
     zin = 5.8 + 1j * w * .00035 + force_factor**2 / mechanical
     velocity = force_factor * (2.83 / zin) / mechanical
     q_front = sd * velocity

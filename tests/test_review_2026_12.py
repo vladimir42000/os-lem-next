@@ -13,7 +13,7 @@ from test_outlines import WALL, _netgen_stl
 
 def _model(observations):
     return {
-        "driver": {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mms": 1e-3,
+        "driver": {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mmd": 1e-3,
                    "Cms": 5e-5, "Rms": 0.5, "Sd": 15e-4, "node_front": "front", "node_rear": "rear"},
         "elements": [
             {"id": "a", "type": "radiator", "node": "front", "model": "infinite_baffle_piston", "area": "15 cm2"},

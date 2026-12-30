@@ -22,7 +22,7 @@ SILENT = {"id": "silent", "type": "radiator", "node": "front", "model": "unflang
 
 def _run(frequencies, elements, *observations):
     return run_simulation({
-        "driver": {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mms": 1e-3,
+        "driver": {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mmd": 1e-3,
                    "Cms": 5e-5, "Rms": 0.5, "Sd": 15e-4, "node_front": "front", "node_rear": "rear"},
         "elements": [*elements, {"id": "v", "type": "volume", "node": "rear", "value": 1e-3}],
         "observations": list(observations),

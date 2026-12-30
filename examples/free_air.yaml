@@ -1,3 +1,5 @@
+# Both sides of the cone radiate, each into its own half space, as in an infinite baffle. The air then weighs
+# twice what it does in free air, so the resonance is 32.6 Hz, not the Fs of 34 Hz measured without a baffle.
 meta:
   name: free_air_driver
 

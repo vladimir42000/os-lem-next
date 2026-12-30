@@ -24,7 +24,7 @@ def _driver() -> Driver:
         Re=6.0,
         Le=0.0,
         Bl=7.0,
-        Mms=0.02,
+        Mmd=0.02,
         Cms=1.0e-3,
         Rms=1.0,
         Sd=0.013,
