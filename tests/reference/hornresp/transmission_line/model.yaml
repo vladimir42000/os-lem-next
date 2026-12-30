@@ -1,0 +1,30 @@
+# Straight, unstuffed line of 180 cm2 and 190 cm, driver at the closed end.
+# Values as in ../inputs.csv.
+meta: {name: hornresp_transmission_line, radiation_space: 2pi}
+air: {sound_speed: 344 m/s, density: 1.205 kg/m3}
+
+driver:
+  id: drv
+  model: em_explicit
+  Re: 5.80 ohm
+  Le: 0.50 mH
+  Bl: 7.50 T m
+  Mmd: 14.00 g
+  Cms: 1.10 mm/N
+  Rms: 1.20 N s/m
+  Sd: 132.00 cm2
+  source_voltage_rms: 2.83 V
+  node_front: front
+  node_rear: rear
+
+elements:
+  - {id: cone, type: radiator, node: front, model: infinite_baffle_piston, area: 132.00 cm2}
+  - {id: line, type: waveguide_1d, node_a: rear, node_b: mouth, length: 190.00 cm, area_start: 180.00 cm2, area_end: 180.00 cm2, profile: conical}
+  - {id: line_end, type: radiator, node: mouth, model: infinite_baffle_piston, area: 180.00 cm2}
+
+observations:
+  - {id: zin, type: input_impedance, target: drv}
+  - {id: xcone, type: cone_displacement, target: drv}
+  - {id: flow_cone, type: element_volume_velocity, target: cone}
+  - {id: flow_line_end, type: element_volume_velocity, target: line_end}
+  - {id: spl_total, type: spl_sum, terms: [{target: cone, distance: 1 m}, {target: line_end, distance: 1 m}]}
