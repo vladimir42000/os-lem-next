@@ -16,15 +16,10 @@ from .assemble import (
     AssembledElement,
     AssembledSystem,
 )
-from .constants import C0, P_REF, RHO0
+from .constants import P_REF
 from .errors import ValidationError
 from .elements.duct import duct_admittance
-from .elements.radiator import (
-    default_radiation_space_for_model,
-    normalize_radiation_space,
-    radiator_impedance,
-    solid_angle_for_radiation_space,
-)
+from .elements.radiator import radiator_impedance, radiator_observation_transfer
 from .elements.volume import volume_admittance
 from .elements.waveguide_1d import (
     area_at_position,
@@ -584,20 +579,6 @@ def solve_frequency_sweep(
     )
 
 
-def _radiator_observation_transfer(
-    model_name: str,
-    omega: float,
-    distance_m: float,
-    radiation_space: str | None = None,
-) -> complex:
-    if distance_m <= 0.0:
-        raise ValueError("distance_m must be > 0")
-
-    token = default_radiation_space_for_model(model_name) if radiation_space is None else normalize_radiation_space(radiation_space)
-    scale = solid_angle_for_radiation_space(token) * distance_m
-    return 1j * omega * RHO0 / scale
-
-
 def _find_radiator_element(system: AssembledSystem, radiator_id: str) -> AssembledElement:
     for element in system.shunt_elements:
         if element.kind == "radiator" and element.id == radiator_id:
@@ -647,9 +628,11 @@ def radiator_observation_pressure(
 ) -> np.ndarray:
     """Return complex on-axis pressure for one radiator or round horn over a sweep.
 
-    For a radiator: far field, without the time of flight over ``distance_m``.
-    For a round horn: the computed field, time of flight included, valid outside
-    the sphere that encloses the body; ``radiation_space`` does not apply to it.
+    The phase holds the time of flight, so pressures of different sources add.
+    For a radiator: far field, ``distance_m`` from its centre.
+    For a round horn: the computed field, ``distance_m`` from the centre of the
+    mouth, valid outside the sphere that encloses the body; ``radiation_space``
+    does not apply to it.
     """
 
     if any(e.kind == "round_horn" and e.id == radiator_id for e in system.shunt_elements):
@@ -666,7 +649,9 @@ def radiator_observation_pressure(
         # The flow that leaves through this radiator. On the driver's node it is
         # not the cone flow when a chamber or a duct shares that node.
         q_rad = node_pressure / radiator_impedance(payload.model, float(omega), payload.area_m2)
-        h_q = _radiator_observation_transfer(payload.model, float(omega), distance_m, radiation_space)
+        h_q = radiator_observation_transfer(
+            payload.model, float(omega), distance_m, radiation_space=radiation_space
+        )
         observation_pressure[idx] = h_q * q_rad
 
     return observation_pressure
@@ -693,19 +678,7 @@ def summed_radiator_observation_pressure(
     Each term must provide ``target`` and may optionally override ``distance``
     and ``radiation_space``. Parent defaults are used when a term omits one of
     those fields.
-
-    Path phase: the far-field radiator formula leaves out the time of flight
-    (as AKABAK's exports do), a round horn's computed field includes it. With
-    any radiator among the terms, the sum is referred to the smallest distance
-    r0: exp(-jk(r - r0)) for a radiator, exp(+jk r0) for a round horn. A sum of
-    round horns only keeps the full time of flight.
     """
-
-    horns = {e.id for e in system.shunt_elements if e.kind == "round_horn"}
-    reference_m = None
-    if any(str(term["target"]) not in horns for term in radiator_terms):
-        reference_m = min(_coerce_distance_m(term.get("distance", 1.0)) for term in radiator_terms)
-    wavenumber = sweep.omega_rad_s / C0
 
     total = np.zeros(len(sweep.frequency_hz), dtype=np.complex128)
     for term in radiator_terms:
@@ -719,9 +692,6 @@ def summed_radiator_observation_pressure(
             distance_m,
             term_space,
         )
-        if reference_m is not None:
-            path_m = -reference_m if target in horns else distance_m - reference_m
-            pressure = pressure * np.exp(-1j * wavenumber * path_m)
         total = total + pressure
     return total
 

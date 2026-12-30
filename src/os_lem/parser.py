@@ -508,7 +508,7 @@ def _validate_observation_references(model: NormalizedModel) -> None:
 
 
 
-def _resolved_radiation_space_for_term(
+def resolved_radiation_space_for_term(
     model: NormalizedModel,
     target_to_radiator_model: dict[str, str],
     term: dict[str, Any],
@@ -542,7 +542,7 @@ def _collect_observation_warnings(model: NormalizedModel) -> list[str]:
         resolved = []
         for term in terms:
             if isinstance(term, dict):
-                space = _resolved_radiation_space_for_term(model, target_to_radiator_model, term, parent_space)
+                space = resolved_radiation_space_for_term(model, target_to_radiator_model, term, parent_space)
                 if space is not None:
                     resolved.append(space)
         if resolved and len(set(resolved)) > 1:

@@ -10,14 +10,8 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 1 (half-wave waveguides, with the stuffing refusal).
-Version tag `v0.1.0`: when 4b, 4c and 4d are merged and reviewed.
-
-**4b. One phase for every pressure.** [Opus, medium effort] Time of flight in every pressure, from
-radiators and round horns alike. An export can take off one stated distance, the same for the whole
-bundle, never one per source: with 1 m, POC3 must still agree with AKABAK's phase. Done when:
-adding exported curves gives `spl_sum`, a silent source changes nothing, a delay is a pure delay
-in phase and group delay, and `summary.json` states reference distance, RMS and geometry.
+Tasks merged since the last review: 2 (half-wave waveguides, with the stuffing refusal; one phase
+for every pressure). Version tag `v0.1.0`: when 4c and 4d are merged and reviewed.
 
 **4c. The driver's moving mass, and an exact closed box.** [Opus, medium effort]
 - `ts_classic`: Bl and Rms from the total mass 1/((2 pi Fs)^2 Cms), as Fs, Qes and Qms were measured
@@ -28,7 +22,8 @@ in phase and group delay, and `summary.json` states reference distance, RMS and 
   that shows Hornresp's convention, not how a manufacturer measured. Never use the installed radiators.
 - `em_explicit`: accept `Mmd` (bare), and let `Mms` mean what data sheets mean, with the same air
   taken off. POC2, POC3 and the examples move to `Mmd`, so their results do not change.
-- Closed-form closed box as a test in absolute values: impedance, excursion, SPL, phase and Q.
+- Closed-form closed box as a test in absolute values: impedance, excursion, SPL, phase and Q. Pressure
+  holds the flight: p = j omega rho q exp(-jkr) / (2 pi r).
   POC2 and POC3 also get limits on the largest difference and on resonance frequency.
 
 **4d. Rename `tractrix` to `stretched_tractrix`.** [Sonnet, low effort] The old name is refused with an
@@ -79,7 +74,10 @@ Compare absolute level, phase and impedance, not only the shape of the polar cur
 - Trusted: POC2, POC3 (original AKABAK and Hornresp exports).
 - Not usable: old os-lem "AKABAK" flare cases are surrogates. AKABAK Case A resonates near
   34 Hz, but its driver in 5 L closed should be near 150 Hz, so it describes another system.
-- Hornresp SPL is not an on-axis pressure: compare it below 200 Hz only.
+- Hornresp SPL is not an on-axis pressure: compare it below 200 Hz only. Its combined phase (CPhase)
+  has the opposite polarity to ours and AKABAK's, and no time of flight.
+- AKABAK's exported phase holds no time of flight. Where it jumps from -180 to +180 degrees the printed
+  value may be interpolated across the jump: single points up to 175 degrees off, level right.
 - Hornresp's Mmd is the bare moving mass. AKABAK's `Def_Driver` takes fs instead, air included.
 - AKABAK Free cannot save results. The amateur licence is free, by email, bound to one PC.
 

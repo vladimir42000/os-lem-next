@@ -16,7 +16,7 @@ import numpy as np
 from .assemble import AssembledElement, AssembledSystem, assemble_system
 from .elements.duct import duct_admittance
 from .elements.radiator import radiator_impedance
-from .constants import P_REF
+from .constants import C0, P_REF
 from .model import (
     DuctElement,
     NormalizedModel,
@@ -25,7 +25,7 @@ from .model import (
     RoundHornElement,
     Waveguide1DElement,
 )
-from .parser import normalize_model
+from .parser import normalize_model, resolved_radiation_space_for_term
 from .units import parse_value
 from .solve import (
     SolvedFrequencySweep,
@@ -114,7 +114,11 @@ class SimulationResult:
         return _spl_db(round_horn_pressure(self.sweep, self.system, round_horn_id, angles_deg, distance_m))
 
     def pressure_rms_pa(self, observation_id: str) -> np.ndarray:
-        """Complex RMS pressure behind an ``spl`` or ``spl_sum`` observation."""
+        """Complex RMS pressure behind an ``spl`` or ``spl_sum`` observation.
+
+        The phase holds the whole time of flight from every source, so pressures
+        of different observations may be added.
+        """
         observation = next((o for o in self.model.observations if o.id == observation_id), None)
         if observation is None or observation.type not in ("spl", "spl_sum"):
             raise ValueError(f"{observation_id!r} is not an spl or spl_sum observation")
@@ -280,21 +284,48 @@ def _evaluate_observation(
         # Recover the SAME complex pressure that generated the target SPL,
         # including its radiation, distance and coherent-sum conventions.
         target_observation = next(o for o in model.observations if o.id == target_id)
+        flight_s = 0.0
         if target_observation.type in ("spl", "spl_sum"):
             target_series = _observation_pressure(model, system, sweep, target_observation)
+            flight_s = min(source["distance_m"] for source in spl_sources(model, target_observation)) / C0
         elif not np.iscomplexobj(target_series):
             raise ValueError("group_delay requires a complex response or an SPL observation")
         if len(sweep.frequency_hz) < 3:
             raise ValueError("group_delay requires at least three frequencies")
         if np.any(np.diff(sweep.frequency_hz) <= 0):
             raise ValueError("group_delay requires strictly increasing frequencies")
-        phase = np.unwrap(np.angle(target_series))
+        # The flight over the shortest distance is known: added as a number, it cannot turn the
+        # phase by half a turn between two frequencies (at 1 m, that takes a step of 172 Hz).
         omega = 2.0 * np.pi * sweep.frequency_hz
-        return -np.gradient(phase, omega), "s"
+        phase = np.unwrap(np.angle(target_series * np.exp(1j * omega * flight_s)))
+        return flight_s - np.gradient(phase, omega), "s"
 
     raise NotImplementedError(
         f"Observation type {otype!r} is not supported by os_lem.api"
     )
+
+
+def spl_sources(model: NormalizedModel, observation: Observation) -> list[dict[str, Any]]:
+    """The sources of an spl or spl_sum observation, and where its microphone stands from each."""
+    data = observation.data
+    parent_space = _resolve_radiation_space(model, data.get("radiation_space"))
+    radiator_models = {r.id: r.model for r in model.radiators}
+    baffled = {h.id: h.body.baffled for h in model.round_horns}
+    sources = []
+    for term in data["terms"] if observation.type == "spl_sum" else [data]:
+        target = str(term["target"])
+        source = {
+            "target": target,
+            "distance_m": _parse_distance_m(term.get("distance", 1.0)),
+            "distance_from": "centre of the mouth" if target in baffled else "centre of the radiator",
+            "angle_deg": parse_value(term.get("angle_deg", 0.0)),
+        }
+        if target in baffled:
+            source["mounting"] = "infinite baffle" if baffled[target] else "free-standing"
+        else:
+            source["radiation_space"] = resolved_radiation_space_for_term(model, radiator_models, term, parent_space)
+        sources.append(source)
+    return sources
 
 
 

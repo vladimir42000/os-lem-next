@@ -165,14 +165,14 @@ def test_bundle_agrees_with_akabak_in_level_and_phase(tmp_path):
     reference = read_response(POC3 / "POC3SP.FRD")
     model = yaml.safe_load((POC3 / "model.yaml").read_text())
     result = run_simulation(model, reference.frequency_hz)
-    paths = write_bundle(result, tmp_path / "out")
+    paths = write_bundle(result, tmp_path / "out", phase_reference_distance_m=1.0)
     assert sorted(p.name for p in paths) == sorted(
         ["zin.zma", "xcone.csv", "spl_front.frd", "spl_mouth.frd", "spl_total.frd", "summary.json"]
     )
 
     total = read_response(tmp_path / "out/spl_total.frd")
     band = total.frequency_hz < 5000
-    # neither has the time of flight over 1 m, about 5000 degrees at 5 kHz
+    # AKABAK exports no time of flight; over 1 m it is about 5000 degrees at 5 kHz
     assert np.median(np.abs(_wrap(total.phase_deg - reference.phase_deg)[band])) < 2.0
     assert np.mean(np.abs(total.magnitude - reference.magnitude)[band]) < 0.6
 
@@ -185,7 +185,13 @@ def test_bundle_agrees_with_akabak_in_level_and_phase(tmp_path):
     )
 
     summary = json.loads((tmp_path / "out/summary.json").read_text())
-    assert summary["observations"]["spl_total"] == {"type": "spl_sum", "unit": "dB", "file": "spl_total.frd"}
+    entry = summary["observations"]["spl_total"]
+    assert (entry["type"], entry["unit"], entry["file"]) == ("spl_sum", "dB", "spl_total.frd")
+    assert entry["sources"] == [
+        {"target": target, "distance_m": 1.0, "distance_from": "centre of the radiator", "angle_deg": 0.0,
+         "radiation_space": "2pi"}
+        for target in ("front_rad", "mouth_rad")
+    ]
     again = run_simulation(summary["model"], summary["frequencies_hz"])
     np.testing.assert_allclose(again.zin_complex_ohm, result.zin_complex_ohm)
 
