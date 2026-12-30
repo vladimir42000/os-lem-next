@@ -32,18 +32,22 @@ _TOP_LEVEL_ALLOWED = {"driver", "elements", "observations", "output", "meta"}
 
 _ALLOWED_ELEMENT_TYPES = {"volume", "duct", "waveguide_1d", "radiator", "round_horn"}
 _ALLOWED_RADIATOR_MODELS = {"infinite_baffle_piston", "unflanged_piston", "flanged_piston"}
-_ALLOWED_OBSERVATIONS = {
-    "input_impedance",
-    "spl",
-    "spl_sum",
-    "cone_displacement",
-    "cone_velocity",
-    "element_volume_velocity",
-    "element_particle_velocity",
-    "node_pressure",
-    "line_profile",
-    "group_delay",
+
+# Fields of each observation, beside id and type.
+_OBSERVATION_KEYS = {
+    "input_impedance": {"target"},
+    "cone_velocity": {"target"},
+    "cone_displacement": {"target"},
+    "node_pressure": {"target"},
+    "spl": {"target", "distance", "angle_deg", "radiation_space", "observable_contract"},
+    "spl_sum": {"terms", "radiation_space", "observable_contract"},
+    "element_volume_velocity": {"target", "location"},
+    "element_particle_velocity": {"target", "location"},
+    "line_profile": {"target", "frequency", "quantity", "points"},
+    "group_delay": {"target"},
 }
+_TERM_KEYS = {"target", "distance", "angle_deg", "radiation_space", "observable_contract"}
+_LINE_PROFILE_QUANTITIES = ("pressure", "volume_velocity", "particle_velocity")
 
 _VOLUME_KEYS = {"id", "type", "node", "value"}
 _DUCT_KEYS = {"id", "type", "node_a", "node_b", "length", "area", "loss"}
@@ -251,9 +255,7 @@ def _normalize_element(raw: dict[str, Any]):
         length_m = read_value(f"{context}.length", raw["length"], "length", above=0.0)
         area_start_m2 = read_value(f"{context}.area_start", raw["area_start"], "area", above=0.0)
         area_end_m2 = read_value(f"{context}.area_end", raw["area_end"], "area", above=0.0)
-        segments = int(raw.get("segments", 8))
-        if segments <= 0:
-            raise ValidationError(f"waveguide_1d[{raw['id']}].segments must be > 0")
+        segments = _whole_number(f"{context}.segments", raw.get("segments", 8), 1)
         loss = raw.get("loss")
         if loss is not None:
             loss = read_value(f"{context}.loss", loss, "attenuation", at_least=0.0)
@@ -300,16 +302,42 @@ def _normalize_element(raw: dict[str, Any]):
     )
 
 
+def _whole_number(name: str, raw: Any, at_least: int) -> int:
+    value = read_value(name, raw, "number", at_least=at_least)
+    if value != int(value):
+        raise ValidationError(f"{name} must be a whole number, got {raw!r}")
+    return int(value)
+
+
+def _refuse_unknown(raw: dict[str, Any], allowed: set[str], context: str) -> None:
+    unknown = sorted(str(key) for key in raw if key not in allowed)
+    if unknown:
+        raise ValidationError(f"{context}: unknown fields {unknown}; it takes {sorted(allowed)}")
+
+
 def _normalize_observation(raw: dict[str, Any]) -> Observation:
     if "id" not in raw:
         raise ValidationError("Observation missing required field: id")
     if "type" not in raw:
         raise ValidationError(f"Observation {raw['id']!r} missing required field: type")
-    if raw["type"] not in _ALLOWED_OBSERVATIONS:
+    if raw["type"] not in _OBSERVATION_KEYS:
         raise ValidationError(f"Unsupported observation type: {raw['type']!r}")
     context = f"Observation {raw['id']!r}"
+    _refuse_unknown(raw, _OBSERVATION_KEYS[raw["type"]] | {"id", "type"}, context)
     data = _read_observation_values(raw, context)
+    if raw["type"] == "line_profile":
+        for key in ("frequency", "quantity", "points"):
+            if key not in data:
+                raise ValidationError(f"{context} missing required field: {key}")
+        if data["quantity"] not in _LINE_PROFILE_QUANTITIES:
+            raise ValidationError(
+                f"{context}: quantity {data['quantity']!r} is not one of {', '.join(_LINE_PROFILE_QUANTITIES)}"
+            )
+        data["points"] = _whole_number(f"{context}: points", data["points"], 2)
     if isinstance(data.get("terms"), list):
+        for term in data["terms"]:
+            if isinstance(term, dict):
+                _refuse_unknown(term, _TERM_KEYS, f"{context}, term {term.get('target')!r}")
         data["terms"] = [
             _read_observation_values(term, context) if isinstance(term, dict) else term for term in data["terms"]
         ]
@@ -479,6 +507,8 @@ def _validate_observation_references(model: NormalizedModel) -> None:
             target = data.get("target")
             if target not in element_ids:
                 raise ValidationError(f"Observation {obs.id!r} references missing element target")
+            if otype == "line_profile" and target not in waveguide_ids:
+                raise ValidationError(f"Observation {obs.id!r} needs a waveguide_1d as target, not {target!r}")
             if otype == "spl":
                 _validate_spl_target(data, target in round_horn_ids, f"Observation {obs.id!r}")
             if otype == "spl" and "radiation_space" in data:
