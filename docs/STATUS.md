@@ -23,15 +23,13 @@
   for `round_horn` and `waveguide_1d` (`examples/r_osse_horn.yaml`). `outside: {thickness: 5 mm}` closes the back.
   - R-OSSE: the author's sample is 260.0 mm wide and 77.7 mm long (paper: 260, just under 80).
   - Hyperbolic: 1D throat impedance within 0.2 % of the exact solution, T = 0 to 3.
-  - Le Cleac'h: rebuilt wavefronts carry the Salmon area within 0.2 %. Axial length against
-    six published horns: within 2 % (the two smallest, given in whole mm: 4 %). Mouth size
-    against Le Cleac'h's own figures and radius rule: within 4 %.
+  - Le Cleac'h: rebuilt wavefronts carry the Salmon area within 0.2 %. Length of six published horns within 2 % (the two
+    smallest, in whole mm: 4 %). Mouth size against Le Cleac'h's own figures and radius rule: within 4 %.
   - OS-SE: reduces to the oblate spheroid; throat angle and termination follow the formula.
 - Checked against AKABAK and Hornresp on two cabinets (POC2, POC3) and an exact cone. POC3 mean differences: impedance
   within 0.01 ohm from 200 Hz up (0.04 below), peak excursion 0.003 mm, SPL 0.1 dB below 1 kHz, against AKABAK.
   Largest: 0.06 ohm and 0.31 dB (200 Hz to 1 kHz), 0.49 ohm beside the 92 Hz peak, 0.034 mm of 1.52. Impedance peaks:
-  within 0.41 % of AKABAK's frequencies on both; Hornresp's within 0.14 % (POC2) and 1.0 % (POC3). The auditor's own
-  transfer-matrix model agrees with ours to 2e-11 dB.
+  within 0.41 % of AKABAK's frequencies on both; Hornresp's within 0.14 % (POC2) and 1.0 % (POC3). An independent transfer-matrix model: 2e-11 dB.
 - Studio, `python -m os_lem.studio`: a page in the browser, on this computer only, no new dependency. Choose, draw or
   load (STL, CSV) a round horn, enter driver and chambers; shows SPL, impedance, excursion, group delay, polar map and
   warnings; overlays a measured curve; saves a bundle with polar map and model file. 100 frequencies to 20 kHz: 15 s on
@@ -39,6 +37,10 @@
   0.05 dB, impedance 0.1 %, excursion 0.3 %. The page itself was tried in Chrome by hand, no test.
 - Round horns and radiators (`os_lem.round_horn`, NGSolve): free-standing or in an infinite baffle, 20 Hz to 30 kHz,
   impedance and polar response. 200 frequencies take 23 s, then 2 s from memory. Checked against a vibrating cap on a sphere, a baffled piston and power balance.
+- Optimiser for round horns (`os_lem.optimize`): between bounds and size limits, for the lowest weighted sum of directivity
+  ripple and spread, coverage error and impedance ripple, in dB. `examples/optimize_horn.py` (260 mm R-OSSE, 45 degrees,
+  1 to 16 kHz): 2.75 to 2.15 dB in 10 minutes, checked on twice the frequencies. Baffled piston: terms equal the closed form
+  within 0.02 dB, best size within 1 %. Simulated against measured ST260W: ripple within 0.15 dB, spread 0.3.
 - Driver on a round horn: the network element `round_horn` loads any node, so rear volume,
   front chamber and throat are ordinary elements. Gives real SPL at any angle, electrical
   impedance and excursion (`examples/driven_round_horn.yaml`). Checked against:
@@ -55,12 +57,11 @@
   `write_bundle(result, folder)`: SPL as FRD, input impedance as ZMA, the rest as CSV (RMS), and `summary.json` with
   the model; on any error the folder stays as it was. `result.pressure_rms_pa(id)`: complex.
 - `load_model` refuses a key given twice in a YAML file, with both lines. Plain `yaml.safe_load` still keeps the last.
-- One phase for every pressure: radiators and round horns hold the whole time of flight, so exported
-  curves add up to `spl_sum` within 1e-9, and a silent source changes nothing. Baffled piston against
-  the exact formula, 50 Hz to 6 kHz, radiator (100 m) and round horn (1 m): 0.02 degrees, 0.003 dB.
-  `write_bundle(..., phase_reference_distance_m=1)` takes the flight over one distance off all SPL phases
-  and their group delays; `summary.json` states it, RMS, and each source's distance, angle and space.
-  With 1 m, POC3 against AKABAK: median 0.1 degrees below 1 kHz, 0.2 up to 5 kHz.
+- One phase for every pressure: radiators and round horns hold the whole time of flight, so exported curves add up to
+  `spl_sum` within 1e-9, and a silent source changes nothing. Baffled piston against the exact formula, 50 Hz to 6 kHz,
+  radiator (100 m) and round horn (1 m): 0.02 degrees, 0.003 dB. `write_bundle(..., phase_reference_distance_m=1)` takes
+  the flight over one distance off all SPL phases and their group delays; `summary.json` states it, RMS, and each
+  source's distance, angle and space. With 1 m, POC3 against AKABAK: median 0.1 degrees below 1 kHz, 0.2 up to 5 kHz.
   Hornresp below 200 Hz, polarity reversed: 0.4 degrees on average (POC2), 0.8 (POC3).
 - Group delay is the derivative at each frequency by itself, whatever the spacing: closed box, reflex box and line within
   1e-6 ms of the closed form, a cap on a sphere 0.0005 ms (to 30 kHz). At an exact zero: `nan` and a warning. Integrated
@@ -69,10 +70,9 @@
   Python. STL files written by Netgen: throat impedance within 1 % and directivity within 0.1 dB of
   the true cone at 1 and 8 kHz; the ST260W within 0.25 % and 0.04 dB, 500 Hz to 16 kHz.
 - Pipe-end radiators `flanged_piston` and `unflanged_piston` (Silva et al. 2009). Resistance tends to (ka)^2/2 and
-  (ka)^2/4 and is positive up to ka = 30. Checked up to ka = 2 against Levine-Schwinger (unflanged, exact) and our
-  field solver (flanged): |R| and end correction within 8 %, as the paper states. SPL on the axis of an
-  `unflanged_piston` in 4pi (its default): within 0.25 dB of the exact gain up to ka = 2, 0.5 dB and 1.1 degrees of
-  the field solver.
+  (ka)^2/4 and is positive up to ka = 30. Checked up to ka = 2 against Levine-Schwinger (unflanged, exact) and our field
+  solver (flanged): |R| and end correction within 8 %, as the paper states. SPL on the axis of an `unflanged_piston` in
+  4pi (its default): within 0.25 dB of the exact gain up to ka = 2, 0.5 dB and 1.1 degrees of the field solver.
 - A radiator's SPL comes from the flow through it, so chambers and ducts on the driver's front node count; its area need not
   be Sd. Piston behind 0.5 l, up to ka = 1: within 0.005 dB of the closed form, 0.05 dB of a zero-length round horn.
 - First comparison with a measured horn: the ST260W, free-standing, 260 mm, on a Celestion
@@ -88,8 +88,7 @@
   - From 60 degrees on, the largest differences are at 1.2 to 1.3 kHz, where the measurement has a dip that we do not
     get. Unexplained: its 3 inch pipe stand only brings 3.1 dB down to 2.7. Above 2 kHz: 0.6 dB RMS or less per angle.
   - Above 14 kHz (not counted; the driver's phase plug acts there) we are up to 4.4 dB too wide.
-  - The page does not state the centre of rotation; we took the mouth. Around the throat it is 0.86 dB RMS.
-    Fitted, the centre lands within 1 mm of the mouth.
+  - The centre of rotation is not stated; we took the mouth (fitted: within 1 mm). Around the throat: 0.86 dB RMS.
 - Against the designer's own ABEC result for the ST260 (at-horns.eu, picture; our outline from his
   STEP file): far-field directivity within 0.5 dB RMS on each contour from -3 to -24 dB, 0 to 100
   degrees, 420 Hz to 18 kHz; worst 1.6 dB at 18 kHz. By hand, no test: his geometry is not ours to copy.
@@ -104,18 +103,18 @@
   (total SPL within 0.1 dB, but 0.5 at 860). Volumes are lumped too, without a warning.
 - SPL above 5 kHz differs from AKABAK by 3.1 dB on average (POC2) and 2.3 (POC3). Both models give their own, coarse
   segments, with the warning. Chosen ones: POC3 1.9 dB, but 0.0095 instead of 0.0077 ohm from 200 Hz to 1 kHz.
-- Stuffing outside 0.01 <= f/resistivity <= 1 is extrapolated, with a warning. Absorbing power does
-  not make it right. It is refused below about 0.0008 (4 Hz at 5000 Pa s/m2, 40 Hz at 50,000); the
-  last digit of the published constants moves that limit by 5 %, another printed form by 30 %.
+- Stuffing outside 0.01 <= f/resistivity <= 1 is extrapolated, with a warning. Absorbing power does not make it
+  right. Refused below about 0.0008 (4 Hz at 5000 Pa s/m2, 40 Hz at 50,000); other printed constants move that by 5 to 30 %.
 - The studio knows one topology: driver, closed rear volume, front chamber, round horn. It cannot open a model file,
   and a horn with a rolled-back lip cannot sit in its baffle. Of a measured curve it shows the level only.
+- The optimiser finds a better horn, not the best: another seed gave 2.16 dB with q 3.7 instead of 4.8. Scores move by
+  0.1 dB with the frequency grid. It sees the horn alone: no driver, no on-axis response. `shape_builder` closes the back straight.
 - OS-SE with n <= 1 and s > 0, or with k = 0, does not keep the stated throat angle.
 - The STL roundness check allows 1 % of the widest radius, whatever the frequency.
-- Excursion and cone velocity are 180 degrees from AKABAK's in phase (POC3, whole band): the
-  opposite direction counts as positive. Magnitudes are not affected.
-- The REW reader follows REW's description; no file saved by REW has been tried. STL outlines need a closed, round, single body with a wall and a flat rear face around the
-  throat, the horn axis through the origin. Flange holes on the cut are refused. Behind the driver
-  the outline is closed by our own shape (5 mm deep). Not tried on a CAD program's export.
+- Excursion and cone velocity: opposite sign to AKABAK's (POC3, whole band), same magnitudes.
+- The REW reader follows REW's description; no file saved by REW has been tried. STL outlines need a closed, round,
+  single body with a wall and a flat rear face around the throat, its axis through the origin. Flange holes on the cut are
+  refused. Behind the driver our own shape closes the outline (5 mm deep). Not tried on a CAD program's export.
 - 1D waveguides assume plane waves: use the round-horn solver for a horn wide against the wavelength.
 - The round-horn solver has a flat piston at the throat, rigid walls and lossless air. Chambers are
   lumped: no cavity modes or phase plug, so real compression drivers will depart from it high up.
@@ -130,8 +129,9 @@
   25.1 mm of acoustic mass length, we get 24.8, his plot 21.5. His definition is not stated; open.
 
 ## Decisions
-- 2026-12-30 The studio is new, with Python's own web server and one page. The old one sent fixed Fs, Q and Vas whatever
-  was typed, and needed React and FastAPI; nothing of its code was kept.
+- 2026-12-30 The optimiser keeps the search of os-lem-opt `feat/studio-bounded-geometry` (differential evolution, then Powell),
+  no threads. Its score, box SPL and excursion, was not moved. Equal weights until Vladimir says what "good" means.
+- 2026-12-30 The studio is new, with Python's own web server and one page. The old one's code was not kept.
 - 2026-12-30 Group delay no longer comes from neighbouring frequencies: coarse sweeps move. Horn fields take a fifth longer.
 - 2026-12-30 `segments` left out means chosen, no longer 8 (64 for shapes): such models move. `conical_line.yaml` now
   leaves it out: its mouth moved by up to 3.2 dB (1.9 kHz), its total SPL by 0.1.
