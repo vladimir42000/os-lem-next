@@ -20,7 +20,7 @@ Points = list[tuple[float, float]]
 def _scale(unit: str) -> float:
     if unit not in ("m", "cm", "mm"):
         raise ValueError(f"unit must be 'm', 'cm' or 'mm', got {unit!r}")
-    return parse_value(f"1 {unit}")
+    return parse_value(f"1 {unit}", "length")
 
 
 def read_outline_csv(path: str | Path, *, unit: str) -> Points:

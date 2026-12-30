@@ -26,7 +26,6 @@ from .model import (
     Waveguide1DElement,
 )
 from .parser import normalize_model, resolved_radiation_space_for_term
-from .units import parse_value
 from .solve import (
     SolvedFrequencySweep,
     round_horn_pressure,
@@ -153,7 +152,7 @@ def run_simulation(model_dict: Mapping[str, Any], frequencies_hz: Sequence[float
         if line.flow_resistivity > 0:
             warnings.append(f"{line.id}: experimental Miki equivalent-fluid stuffing; full cross-section, rigid fibres. Material density/resistivity calibration requires external validation.")
             solved_hz = [*frequencies_hz, *(
-                _parse_frequency_hz(o.data["frequency"])
+                o.data["frequency"]
                 for o in normalized_model.observations
                 if o.type == "line_profile" and o.data["target"] == line.id
             )]
@@ -224,9 +223,9 @@ def _evaluate_observation(
 
     if otype == "spl":
         target = str(data["target"])
-        distance_m = _parse_distance_m(data.get("distance", 1.0))
+        distance_m = data.get("distance", 1.0)
         if "angle_deg" in data:
-            angle = parse_value(data["angle_deg"])
+            angle = data["angle_deg"]
             return _spl_db(round_horn_pressure(sweep, system, target, angle, distance_m)[:, 0]), "dB"
         radiation_space = _resolve_radiation_space(model, data.get("radiation_space"))
         return radiator_spl(
@@ -250,7 +249,7 @@ def _evaluate_observation(
         return _evaluate_element_observation(system, sweep, data, quantity=otype)
 
     if otype == "line_profile":
-        frequency_hz = _parse_frequency_hz(data["frequency"])
+        frequency_hz = data["frequency"]
         point = solve_frequency_point(model, system, frequency_hz)
         quantity = str(data["quantity"])
         points = int(data["points"])
@@ -316,9 +315,9 @@ def spl_sources(model: NormalizedModel, observation: Observation) -> list[dict[s
         target = str(term["target"])
         source = {
             "target": target,
-            "distance_m": _parse_distance_m(term.get("distance", 1.0)),
+            "distance_m": term.get("distance", 1.0),
             "distance_from": "centre of the mouth" if target in baffled else "centre of the radiator",
-            "angle_deg": parse_value(term.get("angle_deg", 0.0)),
+            "angle_deg": term.get("angle_deg", 0.0),
         }
         if target in baffled:
             source["mounting"] = "infinite baffle" if baffled[target] else "free-standing"
@@ -338,8 +337,8 @@ def _observation_pressure(
     """Complex pressure of an spl or spl_sum observation, with its distance and radiation settings."""
     data = observation.data
     if "angle_deg" in data:
-        angle = parse_value(data["angle_deg"])
-        distance_m = _parse_distance_m(data.get("distance", 1.0))
+        angle = data["angle_deg"]
+        distance_m = data.get("distance", 1.0)
         return round_horn_pressure(sweep, system, str(data["target"]), angle, distance_m)[:, 0]
     space = _resolve_radiation_space(model, data.get("radiation_space"))
     if observation.type == "spl":
@@ -347,7 +346,7 @@ def _observation_pressure(
             sweep,
             system,
             str(data["target"]),
-            _parse_distance_m(data.get("distance", 1.0)),
+            data.get("distance", 1.0),
             radiation_space=space,
         )
     return summed_radiator_observation_pressure(sweep, system, data["terms"], radiation_space=space)
@@ -457,17 +456,3 @@ def _resolve_radiation_space(model: NormalizedModel, local_value: Any) -> str | 
     if meta_value is not None:
         return str(meta_value)
     return None
-
-
-def _parse_frequency_hz(value: Any) -> float:
-    if isinstance(value, str):
-        return float(parse_value(value))
-    return float(value)
-
-def _parse_distance_m(value: Any) -> float:
-    if isinstance(value, str):
-        text = value.strip()
-        if text.endswith(" m"):
-            return float(text[:-2].strip())
-        return float(text)
-    return float(value)

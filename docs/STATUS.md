@@ -3,8 +3,12 @@
 ## Works
 - General LEM and 1D waveguide networks: volumes, ducts, waveguides, radiators, one driver.
 - Profiles: conical, exponential, stretched_tractrix (stretched to the given length; the closed form within 1e-9).
-- Driver mass: the solver uses the bare mass (Mmd). `ts_classic` and a data sheet's `Mms` have the free-air
-  load 8/3 rho a^3 taken off once; `Mmd` is used as given. Hornresp's Mmd and fs agree within 0.05 %.
+- Driver mass: the solver uses the bare mass (Mmd). `ts_classic` and a data sheet's mass (`Mms_with_air`) have the
+  free-air load 8/3 rho a^3 taken off once; `Mmd` is used as given. Hornresp's Mmd and fs agree within 0.05 %.
+- Driver measured in a baffle: `Mmd` and `Rms` beside Fs, Q and Vas. A made-up 15 inch driver, Fs and Q read off its exact
+  impedance curve: Bl within 0.2 %. Without the two, its mass comes out 24 % high and its Rms 41 %.
+- Each value takes only units of its own quantity (g, mm/N, N/A, N s/m, kHz, ...), must be finite and in range,
+  in both driver models, elements and observations. `summary.json` states the driver values used, version and commit.
 - Closed box in absolute values, 5 Hz to 5 kHz: impedance, excursion and complex SPL equal the exact circuit
   within 1e-9. Resonance (68.5 Hz) and total Q (0.765) follow Small's formulas within 0.02 % and 0.4 %.
 - 1D lines at, and 1e-15 to 0.3 beside, 1 to 65 half waves, with 1, 2, 8 and 64 segments and five
@@ -84,9 +88,8 @@
 
 ## Known limits
 - Fs, Q and Mms are taken as measured in free air without a baffle. Measured in a large baffle, the air is
-  twice that and we take off too little (9 % of the mass in `closed_box.yaml`): give `Mmd` then. Qms from a baffle
-  also holds radiation loss, counted twice: impedance peak 22 % low in a made-up case (free air: loss below 0.02 %).
-- An old file with a bare mass under `Mms` runs without a warning. `Mmd: 10 mm` passes, `10 g` does not. Plan, 4e.
+  twice that, and Qms holds radiation loss too (peak 22 % low in a made-up case): give `Mmd` and `Rms` then.
+- A bare number is in SI: `Mmd: 15` is 15 kg, without a warning in `em_explicit`.
 - `radiation_space` scales the pressure only, not the load. Radiators have no mutual impedance (port near a cone).
 - `duct` is a lumped mass without end corrections, for k*L well below 1; else use `waveguide_1d`. No warning:
   the port of `vented_box.yaml` is 0.7 dB low at 200 Hz, 5 at 500, 21 at 950 (total SPL within 0.2 dB).
@@ -129,9 +132,8 @@
 
 ## Decisions
 - 2026-12-30 The profile `tractrix` is `stretched_tractrix`; the old name is refused. Results identical to the bit.
-- 2026-12-30 `Mms` in `em_explicit` now means the data sheet's, air included; it used to be taken as bare.
-  Old model files holding a bare mass must call it `Mmd`. All `ts_classic` results moved: examples
-  by up to 1.1 dB, 0.5 dB on average. POC2, POC3 and the horn examples did not.
+- 2026-12-30 The key `Mms` is refused in both driver models: it was bare, then with air. Old files: `Mmd`.
+  Air is taken off since then; `ts_classic` examples moved by up to 1.1 dB, 0.5 on average, the others not.
 - 2026-12-29 Left to Claude by Vladimir after an outside audit: driver mass, phase, tractrix name, tag.
 - 2026-12-29 An export keeps the time of flight unless told otherwise. Radiator FRDs written before lack it.
 - 2026-12-29 1D lines are solved for the waves sent into both ends, not end pressures. Results moved by under 1e-9.

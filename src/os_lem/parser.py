@@ -26,7 +26,7 @@ from .model import (
     Waveguide1DElement,
 )
 from .topology import validate_topology
-from .units import parse_value
+from .units import read_value
 
 _TOP_LEVEL_ALLOWED = {"driver", "elements", "observations", "output", "meta"}
 
@@ -84,11 +84,6 @@ def _require_top_level(data: dict[str, Any]) -> None:
         raise SchemaError("Missing top-level 'observations'")
 
 
-def _require_positive(name: str, value: float) -> None:
-    if value <= 0.0:
-        raise ValidationError(f"{name} must be > 0, got {value!r}")
-
-
 def _validate_radiation_space_field(space: Any, context: str) -> str:
     if not isinstance(space, str):
         raise ValidationError(f"{context} radiation_space must be a string")
@@ -105,7 +100,7 @@ def _parse_outline(raw: Any, context: str) -> list[tuple[float, float]]:
     for point in raw:
         if not isinstance(point, (list, tuple)) or len(point) != 2:
             raise ValidationError(f"{context} must contain [z, r] points, got {point!r}")
-        points.append((parse_value(point[0]), parse_value(point[1])))
+        points.append(tuple(read_value(context, value, "length") for value in point))
     return points
 
 
@@ -116,6 +111,11 @@ _SHAPE_KEY_ARGS = {
     "length": "length_m",
     "cutoff": "cutoff_hz",
 }
+
+
+def _shape_quantity(arg: str) -> str:
+    endings = {"_m": "length", "_hz": "frequency", "_deg": "angle"}
+    return next((quantity for ending, quantity in endings.items() if arg.endswith(ending)), "number")
 
 
 def _parse_shape(raw: dict[str, Any], context: str) -> HornProfile:
@@ -131,8 +131,13 @@ def _parse_shape(raw: dict[str, Any], context: str) -> HornProfile:
     missing = [key for key, arg in keys.items() if parameters[arg].default is inspect.Parameter.empty and key not in raw]
     if missing:
         raise ValidationError(f"Missing {context} fields for shape {name}: {missing}")
+    values = {
+        keys[key]: read_value(f"{context}.{key}", value, _shape_quantity(keys[key]))
+        for key, value in raw.items()
+        if key != "shape"
+    }
     try:
-        return SHAPES[name](**{keys[key]: parse_value(value) for key, value in raw.items() if key != "shape"})
+        return SHAPES[name](**values)
     except ValueError as exc:
         raise ValidationError(f"{context}: {exc}") from exc
 
@@ -172,13 +177,15 @@ def _normalize_round_horn(raw: dict[str, Any]) -> RoundHornElement:
     if isinstance(outside, dict):
         if set(outside) != {"thickness"}:
             raise ValidationError(f"{context}.outside mapping takes only 'thickness'")
+        thickness_m = read_value(f"{context}.outside.thickness", outside["thickness"], "length", above=0.0)
         try:
-            outside = closed_back(tuple(profile), parse_value(outside["thickness"]))
+            outside = closed_back(tuple(profile), thickness_m)
         except ValueError as exc:
             raise ValidationError(f"{context}.outside: {exc}") from exc
     elif outside is not None:
         outside = _parse_outline(outside, f"{context}.outside")
-    _require_positive(f"{context} throat radius", profile[0][1])
+    if not profile[0][1] > 0:
+        raise ValidationError(f"{context} throat radius must be > 0, got {profile[0][1]!r}")
     try:
         body = horn_body(profile, outside)
     except ValueError as exc:
@@ -207,8 +214,7 @@ def _normalize_element(raw: dict[str, Any]):
         for req in ("id", "type", "node", "value"):
             if req not in raw:
                 raise ValidationError(f"Missing required volume field: {req}")
-        value_m3 = parse_value(raw["value"])
-        _require_positive(f"volume[{raw['id']}].value", value_m3)
+        value_m3 = read_value(f"volume[{raw['id']}].value", raw["value"], "volume", above=0.0)
         return VolumeElement(id=str(raw["id"]), node=str(raw["node"]), value_m3=value_m3)
 
     if etype == "duct":
@@ -218,10 +224,8 @@ def _normalize_element(raw: dict[str, Any]):
         for req in ("id", "type", "node_a", "node_b", "length", "area"):
             if req not in raw:
                 raise ValidationError(f"Missing required duct field: {req}")
-        length_m = parse_value(raw["length"])
-        area_m2 = parse_value(raw["area"])
-        _require_positive(f"duct[{raw['id']}].length", length_m)
-        _require_positive(f"duct[{raw['id']}].area", area_m2)
+        length_m = read_value(f"duct[{raw['id']}].length", raw["length"], "length", above=0.0)
+        area_m2 = read_value(f"duct[{raw['id']}].area", raw["area"], "area", above=0.0)
         loss = None
         if "loss" in raw and raw["loss"] is not None:
             raise ValidationError("duct.loss is reserved for future work and not supported in the current checkpoint")
@@ -243,22 +247,19 @@ def _normalize_element(raw: dict[str, Any]):
         for req in ("id", "type", "node_a", "node_b", "length", "area_start", "area_end", "profile"):
             if req not in raw:
                 raise ValidationError(f"Missing required waveguide_1d field: {req}")
-        length_m = parse_value(raw["length"])
-        area_start_m2 = parse_value(raw["area_start"])
-        area_end_m2 = parse_value(raw["area_end"])
+        context = f"waveguide_1d[{raw['id']}]"
+        length_m = read_value(f"{context}.length", raw["length"], "length", above=0.0)
+        area_start_m2 = read_value(f"{context}.area_start", raw["area_start"], "area", above=0.0)
+        area_end_m2 = read_value(f"{context}.area_end", raw["area_end"], "area", above=0.0)
         segments = int(raw.get("segments", 8))
-        _require_positive(f"waveguide_1d[{raw['id']}].length", length_m)
-        _require_positive(f"waveguide_1d[{raw['id']}].area_start", area_start_m2)
-        _require_positive(f"waveguide_1d[{raw['id']}].area_end", area_end_m2)
         if segments <= 0:
             raise ValidationError(f"waveguide_1d[{raw['id']}].segments must be > 0")
-        loss = float(raw["loss"]) if "loss" in raw and raw["loss"] is not None else None
+        loss = raw.get("loss")
         if loss is not None:
-            if loss < 0.0:
-                raise ValidationError(f"waveguide_1d[{raw['id']}].loss must be >= 0")
-        flow_resistivity = float(raw.get("flow_resistivity", 0.0))
-        if not math.isfinite(flow_resistivity) or flow_resistivity < 0:
-            raise ValidationError("flow_resistivity must be finite and >= 0 Pa s/m2")
+            loss = read_value(f"{context}.loss", loss, "attenuation", at_least=0.0)
+        flow_resistivity = read_value(
+            f"{context}.flow_resistivity", raw.get("flow_resistivity", 0.0), "flow resistivity", at_least=0.0
+        )
         profile = raw.get("profile", "conical")
         if not isinstance(profile, (str, tuple)):
             raise ValidationError(f"waveguide_1d[{raw['id']}].profile must be a string")
@@ -290,8 +291,7 @@ def _normalize_element(raw: dict[str, Any]):
             raise ValidationError(f"Missing required radiator field: {req}")
     if raw["model"] not in _ALLOWED_RADIATOR_MODELS:
         raise ValidationError(f"Unsupported radiator model: {raw['model']!r}")
-    area_m2 = parse_value(raw["area"])
-    _require_positive(f"radiator[{raw['id']}].area", area_m2)
+    area_m2 = read_value(f"radiator[{raw['id']}].area", raw["area"], "area", above=0.0)
     return RadiatorElement(
         id=str(raw["id"]),
         node=str(raw["node"]),
@@ -307,7 +307,22 @@ def _normalize_observation(raw: dict[str, Any]) -> Observation:
         raise ValidationError(f"Observation {raw['id']!r} missing required field: type")
     if raw["type"] not in _ALLOWED_OBSERVATIONS:
         raise ValidationError(f"Unsupported observation type: {raw['type']!r}")
-    return Observation(id=str(raw["id"]), type=str(raw["type"]), data=dict(raw))
+    context = f"Observation {raw['id']!r}"
+    data = _read_observation_values(raw, context)
+    if isinstance(data.get("terms"), list):
+        data["terms"] = [
+            _read_observation_values(term, context) if isinstance(term, dict) else term for term in data["terms"]
+        ]
+    return Observation(id=str(raw["id"]), type=str(raw["type"]), data=data)
+
+
+def _read_observation_values(raw: dict[str, Any], context: str) -> dict[str, Any]:
+    """The same fields with distance in m, frequency in Hz and angle_deg in degrees."""
+    data = dict(raw)
+    for key, quantity, above in (("distance", "length", 0.0), ("frequency", "frequency", 0.0), ("angle_deg", "angle", None)):
+        if key in data:
+            data[key] = read_value(f"{context}: {key}", data[key], quantity, above=above)
+    return data
 
 
 def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
@@ -427,8 +442,6 @@ def _validate_spl_target(data: dict[str, Any], is_round_horn: bool, context: str
         for key in ("radiation_space", "observable_contract"):
             if key in data:
                 raise ValidationError(f"{context}: {key} does not apply to a round_horn")
-        if "angle_deg" in data and not math.isfinite(parse_value(data["angle_deg"])):
-            raise ValidationError(f"{context}: angle_deg must be finite")
     elif "angle_deg" in data:
         raise ValidationError(f"{context}: angle_deg needs a round_horn target")
 
