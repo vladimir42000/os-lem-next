@@ -13,9 +13,9 @@
   within 1e-9. Resonance (68.5 Hz) and total Q (0.765) follow Small's formulas within 0.02 % and 0.4 %.
 - 1D lines at, and 1e-15 to 0.3 beside, 1 to 65 half waves, with 1 to 64 segments and five loads, and with 1000 Np of loss:
   impedance, end values and profiles within 1e-9 of the closed form. No worse conditioned at a half wave than beside it.
-- The number of segments of a 1D line is chosen for the frequencies solved; a given one that is too coarse gets a warning. Open
-  cones, exponential horns and a stuffed cone against the exact solution of Webster's equation, to 20 kHz: throat reflection
-  within 0.002, mouth flow 0.1 dB. A `duct` above k*L = 0.5 gets a warning; a port as `waveguide_1d` equals the closed form.
+- The number of segments of a 1D line is chosen for the frequencies solved; one given too coarse gets a warning. Open horns
+  and a stuffed cone against exact solutions, to 20 kHz: throat reflection within 0.002, mouth flow 0.1 dB (300 random horns,
+  by hand: 0.0032, 0.6 dB in a resonance). A `duct` above k*L = 0.5 gets a warning; a port as `waveguide_1d` is exact.
 - Experimental stuffing (Miki model): a uniform stuffed line agrees with the closed form. Refused
   where the material would give out power, checked on its own equations at every frequency solved.
 - Horn shapes (`os_lem.profiles`): hyperbolic (Salmon), Le Cleac'h, OS-SE, R-OSSE, in YAML `profile: {shape: ...}`
@@ -32,8 +32,10 @@
   half space and sums with the phase of the flow; our SPL on the axis is 0.01 and 0.06 dB from it on average below 200 Hz.
 - Equal to Hornresp 60.90 on six more cases (closed box, bass reflex, transmission line, front horn; predicted beforehand:
   back-loaded and tapped horn): 0.0002 ohm, 0.000002 mm, SPL mean 0.0002 dB at most. It has our plane waves and lumped chambers.
-- Against AKABAK 2.1 in the air it was set to, 343.3 m/s and 1.1871 kg/m3, on average, 20 Hz to 1 kHz. POC3: 0.003 dB below
-  200 Hz and 0.06 above, 0.008 ohm, 0.0006 mm of 1.52. POC2: 0.08 dB and 0.29, 0.06 ohm, 0.0007 mm.
+- Equal to AKABAK 2.1 on POC2 and POC3, 20 Hz to 20 kHz, in its air (343.3 m/s, 1.1871 kg/m3) and at its own frequencies.
+  Its export draws straight lines between 200, 300 or 600 steps, which cuts off the tips of peaks and dips. The files do not
+  say so: we found the numbers by trying, one more or less does not fit. Worst average of any band: SPL 0.004 dB below 200 Hz,
+  0.09 above, 0.011 ohm, 0.0004 mm, phase 0.8 degrees (POC3). Largest: 0.45 dB, 0.06 ohm, 0.0013 mm, 4.1 degrees.
 - Studio, `python -m os_lem.studio`: a page in the browser, on this computer only, no new dependency. Choose, draw or
   load (STL, CSV) a round horn, enter driver and chambers; shows SPL, impedance, excursion, group delay, polar map and
   warnings; overlays a measured curve; saves a bundle with polar map and model file. 100 frequencies to 20 kHz: 15 s on
@@ -63,11 +65,9 @@
   `spl_sum` within 1e-9, and a silent source changes nothing. Baffled piston against the exact formula, 50 Hz to 6 kHz,
   radiator (100 m) and round horn (1 m): 0.02 degrees, 0.003 dB. `write_bundle(..., phase_reference_distance_m=1)` takes
   the flight over one distance off all SPL phases and their group delays; `summary.json` states it, RMS, and each
-  source's distance, angle and space. With 1 m, POC3 against AKABAK: median 0.1 degrees below 1 kHz, 0.2 up to 5 kHz.
-  Hornresp below 200 Hz, polarity reversed: 0.4 degrees on average (POC2), 0.8 (POC3).
+  source's distance, angle and space. Hornresp below 200 Hz, polarity reversed: 0.4 degrees on average (POC2), 0.8 (POC3).
 - Group delay is the derivative at each frequency by itself, whatever the spacing: closed box, reflex box and line within
-  1e-6 ms of the closed form, a cap on a sphere 0.0005 ms (to 30 kHz). At an exact zero: `nan` and a warning. Integrated
-  over the steps of AKABAK's POC3 export: its phase steps, median 0.007 degrees off below 200 Hz, 0.15 to 1 kHz.
+  1e-6 ms of the closed form, a cap on a sphere 0.0005 ms (to 30 kHz). At an exact zero: `nan` and a warning.
 - Round horn outlines from CSV (z, r) or from the section of a round STL (`os_lem.outlines`), in
   Python. STL files written by Netgen: throat impedance within 1 % and directivity within 0.1 dB of
   the true cone at 1 and 8 kHz; the ST260W within 0.25 % and 0.04 dB, 500 Hz to 16 kHz.
@@ -102,9 +102,10 @@
 - SPL is on each radiator's own axis. An `unflanged_piston` in 2pi (`conical_line`, `vented_box`) counts as a point source.
 - `duct` is a lumped mass without end corrections: the port of `vented_box.yaml` is 0.7 dB low at 200 Hz, 22 at 950
   (total SPL within 0.1 dB, but 0.5 at 860). Volumes are lumped too, without a warning.
-- Against AKABAK in its own air our impedance peaks are up to 1.9 ohm of 33.5 (POC2) and 0.27 of 20.7 (POC3) higher and our
-  SPL dips deeper. Unexplained. A line loss of 0.001 Np/m takes 0.5 and 0.2 ohm off but worsens the bass SPL: not applied.
-- SPL above 5 kHz differs from AKABAK, in its air, by 3.1 dB on average (POC2) and 1.8 (POC3).
+- 0.1 to 0.45 dB against AKABAK is left at single frequencies from 0.5 kHz (POC3) and 0.9 kHz (POC2) up. In POC3 it starts
+  abruptly at 547 Hz, in the mouth's part only. We suspect how AKABAK divides its lines; not confirmed.
+- 1D lines have no loss unless `loss` is given; AKABAK's and Hornresp's curves have none either. Textbook friction on smooth
+  walls would take up to 1.1 ohm of 35 off POC2's impedance peaks and move its SPL by 0.1 dB on average, 2 dB in a dip.
 - Stuffing outside 0.01 <= f/resistivity <= 1 is extrapolated, with a warning. Absorbing power does not make it
   right. Refused below about 0.0008 (4 Hz at 5000 Pa s/m2, 40 Hz at 50,000); other printed constants move that by 5 to 30 %.
 - The studio knows one topology: driver, closed rear volume, front chamber, round horn. It cannot open a model file,
@@ -145,5 +146,4 @@
 - 2026-12-28 Restart from os-lem `322dae6`; the old repositories stay as archive. `conical` means linear radius (os-lem: linear area since April 2026, 1.46 dB off in POC3's bass).
 - 2026-12-28 `lecleach`, `hyperbolic` and `parabolic` removed: wrong formulas, surrogate references.
 - 2026-12-29 Round horns: high-order FEM, absorbing layer (NGSolve, LGPL). Ausolveris' FEM: still 0.2 dB off at 25 kHz.
-- 2026-12-29 Pipe-end radiators corrected: `offset_line_minimal.yaml` moved by up to 8 dB, POC2 and POC3 not.
 - 2026-12-29 mtg-designs.com's "ATH ST260" is the ST260W, we find (not confirmed): 0.5 dB RMS off, the ST260 2.3.
