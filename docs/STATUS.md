@@ -30,8 +30,8 @@
 - Equal to Hornresp on POC2 and POC3, 10 Hz to 20 kHz, in its air, with its lumped chamber and 16 times the segments.
   Largest differences: 0.00003 and 0.0002 ohm, 0.00002 mm, 0.0005 dB. Its SPL spreads each source's power evenly over the
   half space and sums with the phase of the flow; our SPL on the axis is 0.01 and 0.06 dB from it on average below 200 Hz.
-- Six more cases for Hornresp, each within 0.0005 ohm of an exact solution made from the values to enter there. Hornresp
-  itself has not been run on them yet. The back-loaded and the tapped horn are blind: predictions and limits are committed.
+- Equal to Hornresp 60.90 on six more cases (closed box, bass reflex, transmission line, front horn; predicted beforehand:
+  back-loaded and tapped horn): 0.0002 ohm, 0.000002 mm, SPL mean 0.0002 dB at most. It has our plane waves and lumped chambers.
 - Against AKABAK, in our default air, on POC3. Mean: impedance within 0.01 ohm from 200 Hz up (0.04 below), peak excursion
   0.003 mm, SPL 0.1 dB below 1 kHz. Largest: 0.06 ohm and 0.31 dB (200 Hz to 1 kHz), 0.49 ohm beside the 92 Hz peak,
   0.034 mm of 1.52. Impedance peaks: within 0.41 % of its frequencies on both cabinets.

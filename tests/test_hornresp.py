@@ -9,12 +9,14 @@ Three things are needed for it:
 - Its lines have no steps: 16 times the segments of the POC models.
 
 ``reference/hornresp`` holds six more cases, defined before Hornresp was run on them: ``inputs.csv``
-is what to enter there, ``model.yaml`` the same for us. ``export.txt`` and ``record.txt`` must come
-from Hornresp. For the two blind cases the numbers in ``predictions`` are compared, not a new run.
-Files in ``predictions`` are ours, no reference, and stay as committed.
+is what was to be entered there, ``model.yaml`` the same for us. ``export.txt`` is Hornresp's result
+(version 60.90, run by Vladimir on 2026-12-30), ``input.png`` what he entered. For the two blind
+cases the numbers in ``predictions`` are compared, not a new run. Files in ``predictions`` are ours,
+no reference, and stay as committed.
 """
 
 import csv
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -29,7 +31,7 @@ ROOT = Path(__file__).parent
 CASES = ROOT / "reference" / "hornresp"
 C, RHO = 344.0, 1.205
 AIR = {"sound_speed": C, "density": RHO}
-SPL, IMPEDANCE, EXCURSION = 4, 5, 6  # columns of a Hornresp export
+SPL, IMPEDANCE, EXCURSION, IMPEDANCE_PHASE = 4, 5, 6, 15  # columns of a Hornresp export
 # Hornresp's own frequencies: 161 per decade from 10 Hz, and 20 kHz.
 FREQUENCIES = np.append(10 * 10 ** (np.arange(532) / 161), 20000.0)
 
@@ -116,9 +118,8 @@ def line_matrix(f, kind, area_a, area_b, length):
     return np.moveaxis(state(0.0, area_a) @ np.linalg.inv(state(length, area_b)), 0, -1)
 
 
-def exact(case, f):
-    """The circuit that Hornresp's inputs stand for, without our solver: impedance, excursion, SPL."""
-    raw = hornresp_inputs(case)
+def exact(raw, f):
+    """The circuit that Hornresp's inputs ``raw`` stand for, without our solver: impedance, excursion, SPL."""
     si = {"cm2": 1e-4, "cm3": 1e-6, "cm": 1e-2, "l": 1e-3, "g": 1e-3, "mH": 1e-3}
     with (CASES / "inputs.csv").open(newline="") as file:
         units = {row["Hornresp field"]: row["Unit"] for row in csv.DictReader(file)}
@@ -179,7 +180,7 @@ def read_prediction(case):
 def test_model_equals_the_exact_solution_of_the_hornresp_inputs(case):
     """The two files of a case say the same, and our steps in the lines do not matter."""
     result = simulate(case_model(case), FREQUENCIES)
-    z, excursion, spl = exact(case, FREQUENCIES)
+    z, excursion, spl = exact(hornresp_inputs(case), FREQUENCIES)
     np.testing.assert_allclose(result[0], z, rtol=0, atol=0.0005)
     np.testing.assert_allclose(result[1], excursion, rtol=0, atol=1e-5)
     assert np.abs(result[2] - spl).mean() < 0.0005
@@ -190,18 +191,13 @@ def test_model_equals_the_exact_solution_of_the_hornresp_inputs(case):
 def test_prediction_equals_the_exact_solution(case):
     f, impedance, excursion, spl = read_prediction(case)
     np.testing.assert_allclose(f, FREQUENCIES, atol=1e-6)
-    z, exact_excursion, exact_spl = exact(case, FREQUENCIES)
+    z, exact_excursion, exact_spl = exact(hornresp_inputs(case), FREQUENCIES)
     np.testing.assert_allclose(impedance, np.abs(z), rtol=0, atol=0.0005)
     np.testing.assert_allclose(excursion, exact_excursion, rtol=0, atol=1e-5)
     assert np.abs(spl - exact_spl).mean() < 0.0005
 
 
-def waiting_for(file, cases):
-    return [pytest.param(case, marks=pytest.mark.skipif(
-        not (CASES / case / file).exists(), reason=f"waiting for {case}/{file} from Hornresp")) for case in cases]
-
-
-@pytest.mark.parametrize("case", waiting_for("export.txt", NOT_BLIND + BLIND))
+@pytest.mark.parametrize("case", NOT_BLIND + BLIND)
 def test_hornresp_case(case):
     """Limits set on 2026-12-30, before Hornresp was run on any of the six."""
     f, impedance = read_table(CASES / case / "export.txt", IMPEDANCE)
@@ -218,48 +214,23 @@ def test_hornresp_case(case):
     assert np.abs(ours_spl - spl).mean() < 0.01
 
 
-def read_record(path):
-    """A Hornresp record as {field: text}. The line of a segment's length is named after its type."""
-    record, length = {}, None
-    for line in path.read_text(encoding="latin1").splitlines():
-        name, equals, value = (part.strip() for part in line.partition("="))
-        if not equals:
+def off_from_export(case, raw):
+    """Largest difference between the exact solution for ``raw`` and the export: ohm, degrees, mm, dB."""
+    export = [read_table(CASES / case / "export.txt", c)[1] for c in (IMPEDANCE, IMPEDANCE_PHASE, EXCURSION, SPL)]
+    z, excursion, spl = exact(raw, FREQUENCIES)
+    ours = np.abs(z), np.rad2deg(np.angle(z)), excursion, spl
+    return max(np.abs(a - b).max() for a, b in zip(ours, export))
+
+
+@pytest.mark.parametrize("case", NOT_BLIND + BLIND)
+def test_export_belongs_to_the_inputs(case):
+    """The exact solution gives every digit Hornresp prints, and no longer does with any value changed by
+    one in its last digit. Only Lrc and Atc cannot be seen: chambers are lumped. For them: ``input.png``."""
+    raw = hornresp_inputs(case)
+    assert off_from_export(case, raw) < 2e-6
+    for name, value in raw.items():
+        if name in ("Ang", "Nd", "Lrc", "Atc") or name.endswith("type") or float(value) == 0:
             continue
-        if name in ("Con", "Exp", "Par"):
-            length = name, value
-        elif name in ("F12", "F23", "F34", "F45") and length:
-            record[f"L{name[1:]} type"], record[f"L{name[1:]}"] = length
-            length = None
-        record.setdefault(name, value)
-    return record
-
-
-def differences_from(record, inputs):
-    """Fields of ``inputs`` that ``record`` has otherwise. The type of a segment without length does not matter."""
-    wrong = []
-    for name, wanted in inputs.items():
-        if name == "Nd":
-            same = ("TH" in record) == (wanted == "1 TH") and "OD" not in record
-        elif name.endswith("type"):
-            same = float(inputs[name[:3]]) == 0 or record.get(name) == wanted
-        elif name == "Ang":
-            same = record.get(name) == wanted
-        else:
-            same = name in record and float(record[name]) == float(wanted)
-        if not same:
-            wrong.append((name, record.get(name), wanted))
-    return wrong
-
-
-def test_a_record_is_read_as_hornresp_writes_it():
-    record = read_record(ROOT / "reference" / "poc2" / "poc2_hornresp.txt")
-    as_entered = {"Ang": "2.0 x Pi", "S1": "455", "L12 type": "Con", "L12": "33.1", "S2": "393.71", "L23 type": "Con",
-                  "L23": "129.9", "S3": "196", "L34 type": "Exp", "L34": "0", "Cms": "6.22E-04", "Vtc": "0"}
-    assert differences_from(record, as_entered) == []
-    assert [d[0] for d in differences_from(record, {**as_entered, "L23": "129.8", "L12 type": "Exp", "Nd": "1 TH"})] == [
-        "L12 type", "L23", "Nd"]
-
-
-@pytest.mark.parametrize("case", waiting_for("record.txt", NOT_BLIND + BLIND))
-def test_hornresp_was_given_the_inputs_of_the_case(case):
-    assert differences_from(read_record(CASES / case / "record.txt"), hornresp_inputs(case)) == []
+        digits, _, exponent = value.partition("E")
+        mistyped = str(Decimal(digits) + Decimal("0.01")) + (f"E{exponent}" if exponent else "")
+        assert off_from_export(case, {**raw, name: mistyped}) > 2e-5, name

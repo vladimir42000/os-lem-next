@@ -10,21 +10,12 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 4 (4g, 4f, 5 first version, 4h first half). Last review: 2026-12-30, of PR 11 to 15.
-Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g, 4f, the studio and 4h.
+Tasks merged since the last review: 4 (4g, 4f, 5 first version, validation collection). Last review: 2026-12-30, of PR 11 to 15.
+Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g, 4f, the studio and the validation collection.
 
-**4h. Validation collection, second half.** [Sonnet, medium effort] `pytest -rs` names the Hornresp files that are missing;
-once they are there, the tests compare. Explain what misses a limit; the limits and `tests/predictions` stay.
-*Blocked until Vladimir has run Hornresp on the six cases and read two numbers in AKABAK:*
-- AKABAK, `File > Preferences > Physical system constants`: sound velocity and medium density as they stand now.
-- Hornresp, freshly started (its air can be changed for a session; it must be 344 m/s and 1.205 kg/m3).
-  `Tools > Options`: throat chamber and rear chamber resonances masked. No filter, filling, lossy or semi-inductance.
-- One new record per column of `tests/reference/hornresp/inputs.csv`, values from top to bottom. Double-click the label
-  L12 or L23 for Con or Exp, the label Nd for TH (tapped horn only). Chamber type `Rear Lined` for `closed_box` and
-  `exponential_horn`. Hornresp then shows F12 = 91.1 for `exponential_horn` and F23 = 39.4 for `back_loaded_horn`.
-- Calculate. For `bass_reflex`, `transmission_line` and `back_loaded_horn`: `Tools > Output > Combined` (older versions:
-  `Tools > Combined Response`), path length 0. In the Acoustical Power window `File > Export > All Chart Data`: `export.txt`.
-- In the Input Parameters window `File > Export > Hornresp Record`: `record.txt`. Both go into the folder of the case.
+**4h. Air of the AKABAK exports.** [Sonnet, medium effort] They fit 343.2 m/s and about 1.187 kg/m3, not what their files
+require (`STATUS.md`). With the settings known, run POC2 and POC3 in that air and record the cause.
+*Blocked until Vladimir reads both numbers in AKABAK, `File > Preferences > Physical system constants`.*
 
 **5. Studio, second step.** [Sonnet, medium effort] What Vladimir misses after trying the first version
 (`python -m os_lem.studio`). Likely: open a saved `model.yaml`, keep an earlier result for comparison, the 1D networks.
@@ -73,6 +64,8 @@ Compare absolute level, phase and impedance, not only the shape of the polar cur
   below 200 Hz only. Its combined phase (CPhase) has the opposite polarity to ours and AKABAK's, and no time of flight.
 - Hornresp's vented box adds leakage (QL = 7) and end corrections to the port. Entered as a back-loaded horn with the box
   as throat chamber it has neither. Chambers are lumped with resonances masked, else tubes of length Lrc or Vtc / Atc.
+- One more Hornresp case: a column in `tests/reference/hornresp/inputs.csv`, our `model.yaml`, then in Hornresp chamber
+  resonances masked, output combined with path length 0, and `File > Export > All Chart Data` in the Acoustical Power window.
 - AKABAK's exported phase holds no time of flight. Where it jumps from -180 to +180 degrees the printed
   value may be interpolated across the jump: single points up to 175 degrees off, level right.
 - Hornresp's Mmd is the bare moving mass. AKABAK's `Def_Driver` takes fs instead, air included. Hornresp
