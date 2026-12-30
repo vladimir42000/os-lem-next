@@ -85,7 +85,7 @@ def test_stl_outline_has_the_field_of_the_true_outline(cone_stl):
 def test_stl_outline_drives_a_model(cone_stl):
     profile, outside = read_outline_stl(cone_stl, unit="mm")
     model = {
-        "driver": {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mms": 1e-3,
+        "driver": {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mmd": 1e-3,
                    "Cms": 5e-5, "Rms": 0.5, "Sd": 15e-4, "node_front": "front", "node_rear": "rear"},
         "elements": [
             {"id": "back", "type": "volume", "node": "rear", "value": 1e-4},

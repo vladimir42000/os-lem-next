@@ -339,7 +339,7 @@ def _electrical_impedance(model: NormalizedModel, omega: float) -> complex:
 
 def _mechanical_impedance(model: NormalizedModel, omega: float) -> complex:
     driver = model.driver
-    return complex(driver.Rms, omega * driver.Mms - 1.0 / (omega * driver.Cms))
+    return complex(driver.Rms, omega * driver.Mmd - 1.0 / (omega * driver.Cms))
 
 
 def build_coupled_system(

@@ -11,14 +11,14 @@ from os_lem.constants import C0, P_REF, RHO0
 from os_lem.errors import ValidationError
 from os_lem.parser import load_model
 
-RE, LE, BL, MMS, CMS, RMS, SD, VOLTAGE = 6.0, 1e-4, 4.0, 0.002, 3e-4, 1.0, 1.5e-3, 2.83
+RE, LE, BL, MMD, CMS, RMS, SD, VOLTAGE = 6.0, 1e-4, 4.0, 0.002, 3e-4, 1.0, 1.5e-3, 2.83
 REAR, FRONT = 2e-4, 2e-6
 CONE = [[0, 0.0127], [0.12, 0.06]]
 OUTSIDE = [[0.12, 0.066], [-0.03, 0.04], [-0.03, 0]]
 
 
 def model(*elements, spl_target="horn", **driver):
-    values = dict(Re=RE, Le=LE, Bl=BL, Mms=MMS, Cms=CMS, Rms=RMS, Sd=SD, source_voltage_rms=VOLTAGE)
+    values = dict(Re=RE, Le=LE, Bl=BL, Mmd=MMD, Cms=CMS, Rms=RMS, Sd=SD, source_voltage_rms=VOLTAGE)
     return {
         "driver": {"id": "drv", "model": "em_explicit", "node_front": "front", "node_rear": "rear", **values, **driver},
         "elements": [
@@ -46,7 +46,7 @@ def baffled_piston_closed_form(f, a, front_volume):
     load = RHO0 * C0 / area * (1 - 2 * j1(x) / x + 2j * struve(1, x) / x)
     bulk = RHO0 * C0**2
     front = 1 / (s * front_volume / bulk + 1 / load)
-    mechanical = RMS + s * MMS + 1 / (s * CMS) + SD**2 * (front + bulk / (s * REAR))
+    mechanical = RMS + s * MMD + 1 / (s * CMS) + SD**2 * (front + bulk / (s * REAR))
     z = RE + s * LE + BL**2 / mechanical
     velocity = VOLTAGE / z * BL / mechanical
     mouth_velocity = velocity * SD * front / load / area

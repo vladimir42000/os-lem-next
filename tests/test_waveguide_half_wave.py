@@ -16,7 +16,7 @@ from os_lem.elements.waveguide_1d import segment_midpoint_areas, uniform_segment
 
 LENGTH, AREA = 0.5, 0.01
 Z0 = RHO0 * C0 / AREA
-VOLTAGE, RE, LE, BL, MMS, CMS, RMS, SD = 2.83, 6.0, 1e-4, 8.0, 1e-2, 5e-4, 0.5, 0.012
+VOLTAGE, RE, LE, BL, MMD, CMS, RMS, SD = 2.83, 6.0, 1e-4, 8.0, 1e-2, 5e-4, 0.5, 0.012
 
 
 def _volume(f, volume):
@@ -49,7 +49,7 @@ def _simulate(f, load_elements, segments, points=33, **line):
     line = {"length": LENGTH, "area_start": AREA, "area_end": AREA, "profile": "conical", **line}
     model = {
         "driver": {"id": "d", "model": "em_explicit", "source_voltage_rms": VOLTAGE, "Re": RE, "Le": LE, "Bl": BL,
-                   "Mms": MMS, "Cms": CMS, "Rms": RMS, "Sd": SD, "node_front": "front", "node_rear": "a"},
+                   "Mmd": MMD, "Cms": CMS, "Rms": RMS, "Sd": SD, "node_front": "front", "node_rear": "a"},
         "elements": [
             {"id": "cone", "type": "radiator", "node": "front", "model": "infinite_baffle_piston", "area": SD},
             {"id": "line", "type": "waveguide_1d", "node_a": "a", "node_b": "b", "segments": segments, **line},
@@ -75,7 +75,7 @@ def _exact(f, load, x):
     # for 1 m3/s into the load
     pa, qa = load * c + 1j * Z0 * s, c + 1j * load / Z0 * s
     front = radiator_impedance("infinite_baffle_piston", w, SD)
-    mechanical = RMS + 1j * w * MMS + 1 / (1j * w * CMS) + SD**2 * (pa / qa + front)
+    mechanical = RMS + 1j * w * MMD + 1 / (1j * w * CMS) + SD**2 * (pa / qa + front)
     electrical = RE + 1j * w * LE + BL**2 / mechanical
     velocity = BL * (VOLTAGE / electrical) / mechanical
     qb = -SD * velocity / qa  # the cone's rear takes in what its front gives out

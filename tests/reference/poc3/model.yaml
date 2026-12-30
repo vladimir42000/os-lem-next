@@ -10,7 +10,7 @@ driver:
   Bl: 1.71
   # Hornresp Mmd (poc3.aks): bare moving mass. AKABAK's fs = 149.7 Hz also holds the air load,
   # which the radiators here add themselves.
-  Mms: 0.00081
+  Mmd: 0.00081
   Cms: 1.30e-03
   Rms: 0.15
   Sd: 22.00 cm2

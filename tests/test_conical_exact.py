@@ -30,7 +30,7 @@ def test_closed_cone_matches_exact_solution():
     s1, s2, length = 24e-4, 439e-4, 0.877
     model = {
         "driver": {
-            "id": "drv", "model": "em_explicit", "Re": 7.2, "Le": "0.6 mH", "Bl": 1.71, "Mms": 0.00087,
+            "id": "drv", "model": "em_explicit", "Re": 7.2, "Le": "0.6 mH", "Bl": 1.71, "Mmd": 0.00087,
             "Cms": 1.3e-3, "Rms": 0.15, "Sd": "22 cm2", "node_front": "front", "node_rear": "throat",
         },
         "elements": [

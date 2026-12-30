@@ -10,28 +10,15 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 2 (half-wave waveguides, with the stuffing refusal; one phase
-for every pressure). Version tag `v0.1.0`: when 4c and 4d are merged and reviewed.
-
-**4c. The driver's moving mass, and an exact closed box.** [Opus, medium effort]
-- `ts_classic`: Bl and Rms from the total mass 1/((2 pi Fs)^2 Cms), as Fs, Qes and Qms were measured
-  with the air on. In the equation of motion the bare mass, 8/3 rho a^3 less, once and whatever the
-  enclosure. A given `Mmd` is used instead. Refuse a bare mass <= 0.
-- State the assumption: Fs measured in free air without a baffle. In a large baffle the air is twice
-  that. POC2 and POC3 agree within 0.02 %, but both hold Hornresp's own conversion of Mmd into fs:
-  that shows Hornresp's convention, not how a manufacturer measured. Never use the installed radiators.
-- `em_explicit`: accept `Mmd` (bare), and let `Mms` mean what data sheets mean, with the same air
-  taken off. POC2, POC3 and the examples move to `Mmd`, so their results do not change.
-- Closed-form closed box as a test in absolute values: impedance, excursion, SPL, phase and Q. Pressure
-  holds the flight: p = j omega rho q exp(-jkr) / (2 pi r).
-  POC2 and POC3 also get limits on the largest difference and on resonance frequency.
+Tasks merged since the last review: 3 (half-wave waveguides, with the stuffing refusal; one phase
+for every pressure; the driver's moving mass). Version tag `v0.1.0`: when 4d is merged and reviewed.
 
 **4d. Rename `tractrix` to `stretched_tractrix`.** [Sonnet, low effort] The old name is refused with an
 error that gives the new one, not accepted as an alias: a real tractrix may take the name later, and
 old models would then change without a sign. The real one is a task of its own, when wanted.
 
 **5. Studio, smallest useful version.** [Sonnet, medium effort] Move only what works from os-lem-studio
-(`backend/`, `frontend/`): choose or draw a round horn, enter a driver, see SPL,
+(`backend/`, `frontend/`): choose or draw a round horn, enter a driver (ask for data sheet `Mms` or bare `Mmd`), see SPL,
 impedance and polar map. Use `write_bundle`, `read_response` and `read_outline_stl/csv`. First let
 `ResponseData` know whether it holds dB SPL or ohms, and let `write_bundle` leave nothing behind on
 a disk error. Show `result.warnings` where they are seen. *Needs Vladimir: ten minutes of trying it.*
@@ -78,7 +65,8 @@ Compare absolute level, phase and impedance, not only the shape of the polar cur
   has the opposite polarity to ours and AKABAK's, and no time of flight.
 - AKABAK's exported phase holds no time of flight. Where it jumps from -180 to +180 degrees the printed
   value may be interpolated across the jump: single points up to 175 degrees off, level right.
-- Hornresp's Mmd is the bare moving mass. AKABAK's `Def_Driver` takes fs instead, air included.
+- Hornresp's Mmd is the bare moving mass. AKABAK's `Def_Driver` takes fs instead, air included. Hornresp
+  converts with 8/3 rho a^3: its convention, no evidence of how a manufacturer measured.
 - AKABAK Free cannot save results. The amateur licence is free, by email, bound to one PC.
 
 **3D size at 30 kHz** (300 mm horn, 6 elements per wavelength, single precision)

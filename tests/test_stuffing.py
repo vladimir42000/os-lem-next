@@ -33,7 +33,7 @@ def _simulate(frequencies, resistivity, segments=4, profile_hz=None, **line):
         observations.append({"id": "profile", "type": "line_profile", "target": "line", "quantity": "pressure",
                              "frequency": profile_hz, "points": 5})
     return run_simulation({
-        "driver": {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mms": 1e-2, "Cms": 5e-4,
+        "driver": {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mmd": 1e-2, "Cms": 5e-4,
                    "Rms": 0.5, "Sd": 0.012, "node_front": "front", "node_rear": "a"},
         "elements": [
             {"id": "cone", "type": "radiator", "node": "front", "model": "infinite_baffle_piston", "area": 0.012},

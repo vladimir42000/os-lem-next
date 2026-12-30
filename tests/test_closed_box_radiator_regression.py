@@ -12,7 +12,7 @@ def _closed_box_model(rear_volume_m3: float) -> NormalizedModel:
             Re=5.8,
             Le=0.35e-3,
             Bl=5.38,
-            Mms=9.8e-3,
+            Mmd=9.8e-3,
             Cms=2.23e-3,
             Rms=0.51,
             Sd=132e-4,
