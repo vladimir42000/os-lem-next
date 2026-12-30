@@ -10,20 +10,16 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 2 (4g, 4f). Last review: 2026-12-30, of PR 11 to 15.
-Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g and 4f.
+Tasks merged since the last review: 3 (4g, 4f, 5 first version). Last review: 2026-12-30, of PR 11 to 15.
+Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g, 4f and the studio.
 
-**5. Studio, smallest useful version.** [Sonnet, medium effort] Move only what works from os-lem-studio
-(`backend/`, `frontend/`): choose or draw a round horn, enter a driver (ask for `Mms_with_air` or bare `Mmd`), see SPL,
-impedance and polar map. Use `write_bundle`, `read_response` and `read_outline_stl/csv`. First let
-`ResponseData` know whether it holds dB SPL or ohms and which distance was taken off its phase (unknown for foreign
-files), refuse a phase column that is announced but empty, and let `write_bundle` leave
-nothing behind on a disk error. Show `result.warnings` where they are seen, and leave a gap where a group delay is `nan`.
-Let `load_model` refuse a key given twice in a YAML file: the last one wins now, without a word.
-*Needs Vladimir: ten minutes of trying it.*
+**5. Studio, second step.** [Sonnet, medium effort] What Vladimir misses after trying the first version
+(`python -m os_lem.studio`). Likely: open a saved `model.yaml`, keep an earlier result for comparison, the 1D networks.
+*Blocked until Vladimir has tried it for ten minutes.*
 
 **6. Optimiser for round horns.** [Sonnet, medium effort] Move `adaptive.py` and `workshop.py` from os-lem-opt.
-Goal function: smooth directivity and impedance. *Needs Vladimir: what "good" means.*
+Goal function: smooth directivity and impedance. A button in the studio can come later.
+*Needs Vladimir: what "good" means; until then build it with weights that can be changed.*
 
 **7. Choose the 3D engine.** [Opus, high effort] Same three cases (cap on a sphere, baffled piston, round
 horn against our own solver) on bempp-cl, NGSolve BEM and BEAT Engine. Compare error,

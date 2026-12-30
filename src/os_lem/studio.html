@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>os-lem studio</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --soft: #666666; --grid: #e7e7e7;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --warn: #fbb315; --bad: #dc3c3d; --air: #eef4fb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --soft: #9c9c9c; --grid: #303030;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --air: #1c2733;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+main { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; padding: 16px; max-width: 1600px; margin: auto; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+h1 { font-size: 18px; margin: 0 0 12px; }
+h2 { font-size: 14px; margin: 0 0 8px; }
+section { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+#fields label, .row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+#fields label > span:first-child { flex: 1; }
+#fields .unit { width: 46px; color: var(--soft); }
+input, select, textarea, button { font: inherit; color: inherit; background: var(--page); border: 1px solid var(--soft); border-radius: 5px; padding: 4px 7px; }
+input[type=text] { width: 88px; text-align: right; }
+input[type=checkbox] { width: 16px; height: 16px; }
+input[type=file] { width: 100%; border-style: dashed; }
+select { width: 100%; }
+textarea { width: 100%; height: 130px; font-family: ui-monospace, monospace; }
+button { cursor: pointer; }
+button.main { background: var(--s1); border-color: var(--s1); color: #fff; font-weight: 600; width: 100%; padding: 9px; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.note { color: var(--soft); font-size: 12.5px; margin: 6px 0; }
+.box { border-left: 4px solid var(--warn); }
+.box.error { border-left-color: var(--bad); }
+.box ul { margin: 4px 0 0; padding-left: 18px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 12px; }
+.charts section { margin: 0; position: relative; }
+.wide { grid-column: 1 / -1; }
+svg { display: block; width: 100%; height: auto; touch-action: none; }
+svg text { fill: var(--soft); font-size: 11.5px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--soft); min-height: 19px; }
+.legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--soft); border-radius: 5px; padding: 5px 8px; font-size: 12.5px; white-space: nowrap; z-index: 2; }
+.handle { fill: var(--s2); stroke: var(--surface); stroke-width: 2; cursor: grab; }
+progress { width: 100%; }
+.table { overflow: auto; max-height: 320px; }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+td, th { padding: 2px 10px; text-align: right; border-bottom: 1px solid var(--grid); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<form id="fields" autocomplete="off">
+  <h1>os-lem studio: driver on a round horn</h1>
+  <section>
+    <h2>Horn</h2>
+    <select id="shape" aria-label="Horn shape"></select>
+    <div id="shape_fields"></div>
+    <div id="drawn" hidden>
+      <p class="note">Drag the points in the drawing, or type z and radius in mm, throat first. Double-click the drawing adds a point, Shift-click removes one.</p>
+      <textarea id="points" aria-label="Horn points, z and radius in mm" spellcheck="false"></textarea>
+      <label><span>Smooth wall through the points</span><input type="checkbox" id="smooth" checked></label>
+    </div>
+    <div id="from_file" hidden>
+      <input type="file" id="outline_file" accept=".stl,.csv,.txt" aria-label="Horn outline file">
+      <label><span>Unit of the file</span><select id="file_unit" style="width:88px"><option>mm<option>cm<option>m</select></label>
+      <label><span>STL: axis, throat to mouth</span><select id="file_axis" style="width:88px"><option>z<option>-z<option>x<option>-x<option>y<option>-y</select></label>
+      <p class="note" id="file_state">CSV: z and radius per line, throat first. STL: a closed, round body.</p>
+    </div>
+    <div id="mounting_fields">
+      <select id="mounting" aria-label="Mounting"><option value="free">Free-standing<option value="baffle">Mouth in an infinite baffle</select>
+      <label id="thickness_row"><span>Wall thickness</span><input type="text" inputmode="decimal" id="thickness" value="5"><span class="unit">mm</span></label>
+    </div>
+  </section>
+  <section>
+    <h2>Driver</h2>
+    <select id="driver_model" aria-label="Driver data">
+      <option value="em_explicit">From Bl, mass, compliance<option value="ts_classic">From Fs, Q, Vas</select>
+    <div id="driver_fields"></div>
+  </section>
+  <section>
+    <h2>Chambers</h2>
+    <label><span>Closed rear volume</span><input type="text" inputmode="decimal" id="rear" value="0.1"><span class="unit">l</span></label>
+    <label><span>Front chamber (0: none)</span><input type="text" inputmode="decimal" id="front" value="1"><span class="unit">cm³</span></label>
+  </section>
+  <section>
+    <h2>Frequencies</h2>
+    <label><span>From</span><input type="text" inputmode="decimal" id="from_hz" value="200"><span class="unit">Hz</span></label>
+    <label><span>To (30000 at most)</span><input type="text" inputmode="decimal" id="to_hz" value="20000"><span class="unit">Hz</span></label>
+    <label><span>How many</span><input type="text" inputmode="numeric" id="count" value="100"><span class="unit"></span></label>
+  </section>
+  <button class="main" id="run">Simulate</button>
+  <p class="note">Simplified: flat piston in the throat, rigid walls, air without losses, chambers without resonances of their own. Real compression drivers differ at high frequencies.</p>
+</form>
+
+<div>
+  <section id="error" class="box error" role="alert" hidden></section>
+  <section>
+    <h2>Outline <span class="note" id="size"></span></h2>
+    <svg id="outline" viewBox="0 0 760 330" role="img" aria-label="Section through the horn"></svg>
+    <p class="note">Blue: the driver's piston in the throat.</p>
+  </section>
+  <section id="busy" hidden><div class="row"><span id="busy_text" role="status"></span><button type="button" id="stop">Stop</button></div><progress id="bar" aria-label="Progress"></progress></section>
+  <section id="stale" class="box" hidden>⚠ The inputs have changed since this result. Simulate again.</section>
+  <section id="warnings" class="box" role="status" hidden></section>
+  <div id="results" hidden>
+    <div class="charts">
+      <section class="wide" id="polar"><h2>Polar map: level relative to on-axis, at 1 m</h2><div class="legend"></div><svg role="img" aria-label="Polar map"></svg></section>
+      <section id="spl"><h2>SPL at 1 m (dB re 20 µPa RMS)</h2><div class="legend"></div><svg role="img" aria-label="SPL"></svg></section>
+      <section id="impedance"><h2>Input impedance (Ω)</h2><div class="legend"></div><svg role="img" aria-label="Impedance"></svg></section>
+      <section id="excursion"><h2>Cone excursion, one way (mm peak)</h2><div class="legend"></div><svg role="img" aria-label="Excursion"></svg></section>
+      <section id="delay"><h2>Group delay on axis (ms, without the flight over 1 m)</h2><div class="legend"></div><svg role="img" aria-label="Group delay"></svg></section>
+    </div>
+    <section style="margin-top:12px">
+      <h2>Compare with a measurement</h2>
+      <input type="file" id="measured_file" accept=".frd,.zma,.txt,.csv" aria-label="Measured curve">
+      <div class="row" id="measured_kind" hidden><span>The file does not say what it holds:</span><button type="button" data-kind="spl_db">dB SPL</button><button type="button" data-kind="impedance_ohm">ohms</button></div>
+      <p class="note" id="measured_state">FRD, ZMA or a REW text export. SPL is taken as on axis; for the same level it must be measured at 1 m and at the same voltage.</p>
+    </section>
+    <section>
+      <h2>Save</h2>
+      <div class="row"><button type="button" id="save">Save this result (zip)</button>
+      <label><input type="checkbox" id="flight_off" checked><span>Take the flight over 1 m off the phase</span></label></div>
+      <p class="note">FRD, ZMA, CSV, polar map, model file and a summary. Leave the box ticked to compare with AKABAK; untick it to add curves of sources at different distances.</p>
+    </section>
+    <section><details><summary>Values as a table</summary><div class="table"><table id="table"></table></div></details></section>
+  </div>
+</div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const SHAPES = {
+  r_osse: ["R-OSSE", [["mouth_radius", "Mouth radius", 130, "mm"], ["throat_radius", "Throat radius", 12.7, "mm"], ["coverage_angle_deg", "Coverage half angle", 39, "deg"], ["throat_angle_deg", "Throat half angle", 7.5, "deg"], ["k", "k", 1.8, ""], ["r", "r", 0.3, ""], ["m", "m", 0.8, ""], ["b", "b", 0.3, ""], ["q", "q", 3.7, ""]]],
+  os_se: ["OS-SE", [["throat_radius", "Throat radius", 12.7, "mm"], ["length", "Length", 80, "mm"], ["coverage_angle_deg", "Coverage half angle", 45, "deg"], ["throat_angle_deg", "Throat half angle", 7, "deg"], ["k", "k", 1, ""], ["s", "s", 0.7, ""], ["n", "n", 4, ""], ["q", "q", 0.995, ""]]],
+  le_cleach: ["Le Cléac'h", [["throat_radius", "Throat radius", 12.7, "mm"], ["cutoff", "Cutoff", 600, "Hz"], ["t", "T", 0.8, ""], ["mouth_angle_deg", "Mouth wall angle", 90, "deg"]]],
+  hyperbolic: ["Hyperbolic / exponential (T = 1)", [["throat_radius", "Throat radius", 12.7, "mm"], ["cutoff", "Cutoff", 500, "Hz"], ["t", "T", 1, ""], ["length", "Length", 200, "mm"]]],
+};
+const COMMON = [["Re", "Re", 6, "ohm"], ["Le", "Le", 0.1, "mH"], ["Sd", "Sd", 15, "cm2"]];
+const SOURCE = [["source_voltage_rms", "Voltage (RMS)", 2.83, "V"], ["series_resistance_ohm", "Series resistance", 0, "ohm"]];
+const DRIVERS = {
+  em_explicit: [...COMMON, ["Bl", "Bl", 8, "T m"], ["mass", "", 1.03, "g"], ["Cms", "Cms", 0.05, "mm/N"], ["Rms", "Rms (mechanical)", 0.5, "N s/m"], ...SOURCE],
+  ts_classic: [...COMMON, ["Fs", "Fs", 700, "Hz"], ["Qes", "Qes", 0.426, ""], ["Qms", "Qms", 9.09, ""], ["Vas", "Vas", 0.016, "l"],
+    ["Mmd", "Bare mass Mmd *", "", "g"], ["Rms", "Rms (mechanical) *", "", "N s/m"], ...SOURCE],
+};
+const UNIT = {ohm: "Ω", cm2: "cm²", "T m": "T·m", "N s/m": "N·s/m", deg: "°"};
+const state = {file: null, outline: null, result: null, request: null, measured: {}, abort: null};
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const esc = text => String(text).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+
+function field(group, [key, label, value, unit]) {
+  const name = key === "mass"
+    ? `<select id="mass_kind" aria-label="Kind of moving mass"><option value="Mms_with_air">Mms with air<option value="Mmd">Mmd, bare</select>` : esc(label);
+  return `<label><span>${name}</span><input type="text" inputmode="decimal" id="${group}_${key}" aria-label="${esc(label || "Moving mass")}" value="${value}"><span class="unit">${UNIT[unit] ?? unit}</span></label>`;
+}
+$("shape").innerHTML = Object.entries(SHAPES).map(([k, [n]]) => `<option value="${k}">${n}`).join("") + `<option value="draw">Draw it<option value="file">From a file (STL, CSV)`;
+$("shape_fields").innerHTML = Object.entries(SHAPES).map(([k, [, f]]) => `<div data-shape="${k}">${f.map(x => field(k, x)).join("")}</div>`).join("");
+$("driver_fields").innerHTML = Object.entries(DRIVERS).map(([k, f]) => `<div data-driver="${k}">${f.map(x => field(k, x)).join("")}</div>`).join("")
+  + `<p class="note" data-driver="em_explicit">Data sheets give Mms with air, Hornresp the bare Mmd.</p><p class="note" data-driver="ts_classic">* Leave empty for values measured without a baffle. For values measured in a baffle, give both.</p>`;
+$("points").value = "0 12.7\n40 20\n80 45\n110 100";
+
+// Inputs, remembered in this browser.
+const inputs = () => [...$("fields").querySelectorAll("input:not([type=file]), select, textarea")];
+try {
+  const saved = JSON.parse(localStorage.getItem("os-lem-studio") || "{}");
+  for (const e of inputs()) if (e.id in saved) e.type === "checkbox" ? e.checked = saved[e.id] : e.value = saved[e.id];
+} catch { /* start with the defaults */ }
+function remember() {
+  try { localStorage.setItem("os-lem-studio", JSON.stringify(Object.fromEntries(inputs().map(e => [e.id, e.type === "checkbox" ? e.checked : e.value])))); } catch { /* private window */ }
+}
+
+function number(id) {
+  const e = $(id), text = e.value.trim().replace(",", ".");
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text)) throw new Error(`${e.getAttribute("aria-label") || e.closest("label").firstElementChild.textContent}: "${e.value}" is not a number`);
+  return text;
+}
+const quantity = (id, unit) => unit ? `${number(id)} ${unit}` : Number(number(id));
+
+function drawnPoints() {
+  return $("points").value.trim().split("\n").filter(l => l.trim()).map((line, i) => {
+    const p = line.trim().split(/[\s;]+/).map(x => x.replace(",", "."));
+    if (p.length !== 2 || p.some(x => x === "" || !Number.isFinite(Number(x)))) throw new Error(`Horn point ${i + 1}: expected z and radius in mm, got "${line}"`);
+    return p.map(Number);
+  });
+}
+function hornRequest() {
+  const shape = $("shape").value, horn = {id: "horn", type: "round_horn", node: "front"};
+  let smooth = false;
+  if (shape === "file") {
+    if (!state.file) return null;
+    horn.profile = state.file.profile;
+    if (state.file.outside) { horn.outside = state.file.outside; return {horn, smooth}; }
+  } else if (shape === "draw") {
+    horn.profile = drawnPoints().map(p => p.map(x => x / 1000));
+    smooth = $("smooth").checked;
+  } else {
+    horn.profile = {shape};
+    for (const [key, , , unit] of SHAPES[shape][1]) horn.profile[key] = quantity(`${shape}_${key}`, unit);
+  }
+  if ($("mounting").value === "free") horn.outside = {thickness: quantity("thickness", "mm")};
+  return {horn, smooth};
+}
+function simulationRequest(horn) {
+  const model = $("driver_model").value;
+  const driver = {id: "driver", model, node_front: "front", node_rear: "rear"};
+  for (const [key, , , unit] of DRIVERS[model]) {
+    const id = `${model}_${key}`;
+    if (model === "ts_classic" && (key === "Mmd" || key === "Rms") && !$(id).value.trim()) continue;
+    driver[key === "mass" ? $("mass_kind").value : key] = quantity(id, unit);
+  }
+  const elements = [{id: "rear_volume", type: "volume", node: "rear", value: quantity("rear", "l")}];
+  if (Number(number("front")) !== 0) elements.push({id: "front_chamber", type: "volume", node: "front", value: quantity("front", "cm3")});
+  elements.push(horn);
+  return {driver, elements, from_hz: Number(number("from_hz")), to_hz: Number(number("to_hz")), count: Number(number("count"))};
+}
+
+let runError = false;  // redrawing the outline must not wipe what Simulate or a file has to say
+function showError(message, fromRun = true) { if (!fromRun && !message && runError) return; runError = Boolean(message) && fromRun; $("error").hidden = !message; $("error").textContent = message ? `✖ ${message}` : ""; }
+async function post(path, body, signal) {
+  let answer;
+  try { answer = await fetch(path, {method: "POST", body, signal}); }
+  catch (e) { if (e.name === "AbortError") throw e; throw new Error("The studio does not answer. Is it still running in the terminal?"); }
+  if (!answer.ok) throw new Error((await answer.json()).error);
+  return answer;
+}
+
+// Outline drawing, with handles for a drawn horn.
+let view = null, turn = 0;
+async function refreshOutline() {
+  const mine = ++turn;
+  try {
+    const request = hornRequest();
+    if (!request) { state.outline = null; $("outline").innerHTML = ""; $("size").textContent = "choose a file"; showError("", false); return; }
+    const data = await (await post("/api/outline", JSON.stringify(request))).json();
+    if (mine !== turn) return;
+    state.outline = data; showError("", false);
+  } catch (e) { if (mine !== turn) return; state.outline = null; showError(e.message, false); }
+  drawOutline();
+}
+function drawOutline(keepView) {
+  const svg = $("outline"), drawing = $("shape").value === "draw";
+  let handles = [];
+  if (drawing) try { handles = drawnPoints(); } catch { /* the error is shown already */ }
+  let points = state.outline ? state.outline.points.map(p => p.map(x => x * 1000)) : [];
+  // A baffled body is shifted so that its mouth is at z = 0; the handles are not.
+  if (state.outline?.baffled && handles.length) points = points.map(([z, r]) => [z + handles.at(-1)[0], r]);
+  const all = [...points, ...handles];
+  if (!all.length) { svg.innerHTML = ""; $("size").textContent = ""; return; }
+  if (!keepView || !view) {
+    const zs = all.map(p => p[0]), top = Math.max(...all.map(p => p[1]), 1);
+    const lo = Math.min(...zs), hi = Math.max(...zs), scale = Math.min(700 / Math.max(hi - lo, 1), 145 / top);
+    view = {scale, z0: 380 - scale * (lo + hi) / 2};
+  }
+  const X = z => view.z0 + view.scale * z, Y = r => 165 - view.scale * r;
+  const path = side => points.map(([z, r], i) => `${i ? "L" : "M"}${X(z).toFixed(1)} ${Y(side * r).toFixed(1)}`).join("");
+  let out = `<line x1="0" x2="760" y1="165" y2="165" stroke="var(--grid)" stroke-dasharray="6 4"/>`;
+  if (points.length) {
+    if (state.outline.baffled) {
+      const [z, r] = points.at(-1);
+      out += `<path d="M${X(z)} 0V${Y(r)}M${X(z)} 330V${Y(-r)}" stroke="var(--ink)" stroke-width="2"/>`;
+    }
+    const fill = state.outline.baffled ? "none" : "var(--air)";
+    out += [1, -1].map(s => `<path d="${path(s)}" fill="${fill}" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>`).join("");
+    out += `<line x1="${X(points[0][0])}" x2="${X(points[1][0])}" y1="${Y(points[1][1])}" y2="${Y(-points[1][1])}" stroke="var(--s1)" stroke-width="4"/>`;
+    const r = Math.max(...points.map(p => p[1])), z = points.slice(1).map(p => p[0]);
+    $("size").textContent = `${(2 * r).toFixed(1)} mm wide, ${(Math.max(...z) - points[1][0]).toFixed(1)} mm deep, throat ${(2 * points[1][1]).toFixed(1)} mm`;
+  }
+  if (drawing) out += handles.map(([z, r], i) => `<circle class="handle" data-i="${i}" cx="${X(z)}" cy="${Y(r)}" r="7"/>`).join("");
+  svg.innerHTML = out;
+}
+function toHorn(event) {
+  const box = $("outline").getBoundingClientRect(), k = 760 / box.width;
+  return [((event.clientX - box.left) * k - view.z0) / view.scale, Math.max(0.1, Math.abs(165 - (event.clientY - box.top) * k) / view.scale)].map(x => Math.round(x * 10) / 10);
+}
+function setPoints(points) { $("points").value = points.map(p => p.join(" ")).join("\n"); }
+let dragged = null;
+$("outline").addEventListener("pointerdown", e => {
+  if (!e.target.dataset.i) return;
+  const i = Number(e.target.dataset.i);
+  if (e.shiftKey) { const p = drawnPoints(); if (p.length > 2) { p.splice(i, 1); setPoints(p); changed(); } return; }
+  dragged = i; $("outline").setPointerCapture(e.pointerId); e.preventDefault();
+});
+$("outline").addEventListener("pointermove", e => {
+  if (dragged === null) return;
+  const p = drawnPoints(); p[dragged] = toHorn(e); setPoints(p); drawOutline(true);
+});
+for (const end of ["pointerup", "pointercancel"]) $("outline").addEventListener(end, () => { if (dragged !== null) { dragged = null; changed(); } });
+$("outline").addEventListener("dblclick", e => {
+  if ($("shape").value !== "draw" || !view) return;
+  let p; try { p = drawnPoints(); } catch { return; }
+  const added = toHorn(e), at = p.findIndex(q => q[0] > added[0]);
+  p.splice(at < 0 ? p.length : at, 0, added); setPoints(p); changed();
+});
+
+// Charts.
+const W = 560, H = 250, L = 46, R = 12, T = 10, B = 30;
+function ticks(lo, hi) {
+  const raw = (hi - lo) / 5, base = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * base).find(s => s >= raw);
+  const out = [];
+  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + 1e-9 * step; i++) out.push(Number((i * step).toPrecision(10)));
+  return out;
+}
+const hz = f => f >= 1000 ? `${Number((f / 1000).toPrecision(3))}k` : `${Number(f.toPrecision(3))}`;
+function axisX(f0, f1, w, h) {
+  const X = f => L + (w - L - R) * Math.log(f / f0) / Math.log(f1 / f0);
+  let marks = [];
+  for (let d = 10 ** Math.floor(Math.log10(f0)); d <= f1; d *= 10) for (let m = 1; m < 10; m++) if (m * d >= f0 * .999 && m * d <= f1 * 1.001) marks.push([m * d, m]);
+  const few = marks.filter(([, m]) => [1, 2, 5].includes(m));
+  const labels = few.length >= 2 ? few : marks.length >= 2 ? marks : [[f0, 1], [f1, 1]];
+  let out = marks.map(([f]) => `<line x1="${X(f)}" x2="${X(f)}" y1="${T}" y2="${h - B}" stroke="var(--grid)"/>`).join("");
+  out += labels.map(([f]) => `<text x="${X(f)}" y="${h - B + 15}" text-anchor="middle">${hz(f)}</text>`).join("") + `<text x="${w - R}" y="${h - 2}" text-anchor="end">Hz</text>`;
+  return [X, out];
+}
+function tip(section, svg, w, event, x, html) {
+  let box = section.querySelector(".tip");
+  if (!box) { box = document.createElement("div"); box.className = "tip"; section.append(box); }
+  box.innerHTML = html; box.hidden = false;
+  const s = svg.getBoundingClientRect(), o = section.getBoundingClientRect(), px = s.left - o.left + x * s.width / w;
+  box.style.left = `${px + 14 + box.offsetWidth > o.width ? px - 14 - box.offsetWidth : px + 14}px`;
+  box.style.top = `${Math.max(0, event.clientY - o.top - box.offsetHeight - 8)}px`;
+}
+const nearest = (list, x) => { let best = 0; list.forEach((v, i) => { if (Math.abs(Math.log(v / x)) < Math.abs(Math.log(list[best] / x))) best = i; }); return best; };
+const legend = series => series.length < 2 ? "" : series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("");
+
+function lineChart(id, series, {digits = 1, span = 0, zero = false} = {}) {
+  const section = $(id), svg = section.querySelector("svg"), f = state.result.frequency_hz, f0 = f[0], f1 = f.at(-1);
+  const inside = series.flatMap(s => s.y.filter((v, i) => v !== null && s.x[i] >= f0 && s.x[i] <= f1));
+  if (!inside.length) { svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">no values</text>`; return; }
+  let hi = Math.max(...inside), lo = zero ? 0 : Math.min(...inside);
+  if (span) lo = Math.max(lo, hi - span);
+  const pad = (hi - lo) * .06 || Math.abs(hi) * .1 || 1; hi += pad; if (!zero) lo -= pad;
+  const [X, grid] = axisX(f0, f1, W, H), Y = v => T + (H - T - B) * (hi - v) / (hi - lo);
+  let out = grid + ticks(lo, hi).map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("");
+  out += `<clipPath id="clip_${id}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath><g clip-path="url(#clip_${id})">`;
+  for (const s of series) {
+    let d = "", pen = false;
+    s.y.forEach((v, i) => { if (v === null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(s.x[i]).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; });  // a gap stays a gap
+    out += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ` stroke-dasharray="6 5"` : ""}/>`;
+  }
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = out + `</g><line class="cross" y1="${T}" y2="${H - B}" stroke="var(--soft)" visibility="hidden"/>`;
+  section.querySelector(".legend").innerHTML = legend(series);
+  const cross = svg.querySelector(".cross");
+  svg.onpointermove = e => {
+    const box = svg.getBoundingClientRect(), x = (e.clientX - box.left) * W / box.width;
+    if (x < L || x > W - R) return svg.onpointerleave();
+    const i = nearest(f, f0 * (f1 / f0) ** ((x - L) / (W - L - R))), at = X(f[i]);
+    cross.setAttribute("x1", at); cross.setAttribute("x2", at); cross.setAttribute("visibility", "visible");
+    tip(section, svg, W, e, at, `<b>${f[i].toFixed(0)} Hz</b>` + series.map(s => {
+      const j = s.x === f ? i : nearest(s.x, f[i]), v = s.y[j];
+      return `<br><i style="display:inline-block;width:10px;height:3px;background:${s.color}"></i> ${esc(s.name)}: ${v === null ? "none" : v.toFixed(digits)}${s.x === f ? "" : ` (${s.x[j].toFixed(0)} Hz)`}`;
+    }).join(""));
+  };
+  svg.onpointerleave = () => { cross.setAttribute("visibility", "hidden"); const b = section.querySelector(".tip"); if (b) b.hidden = true; };
+}
+
+const RAMP = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
+function polarMap() {
+  const {angle_deg: angles, spl_db: spl} = state.result.polar, f = state.result.frequency_hz, h = 330;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches, ramp = dark ? [...RAMP].reverse() : RAMP;
+  const section = $("polar"), w = Math.round(Math.max(340, Math.min(1140, section.clientWidth - 24))), svg = section.querySelector("svg"), f0 = f[0], f1 = f.at(-1), last = angles.at(-1);
+  const relative = spl.map(row => row.map(v => v - row[0]));
+  const cw = w - L - R, ch = h - T - B, canvas = document.createElement("canvas");
+  canvas.width = cw; canvas.height = ch;
+  const value = new Float32Array(cw * ch), image = new ImageData(cw, ch), rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const colors = ramp.map(rgb), ink = rgb(css("--ink"));
+  for (let x = 0; x < cw; x++) {
+    const u = Math.log(f0 * (f1 / f0) ** (x / (cw - 1)));
+    let i = 0; while (i < f.length - 2 && Math.log(f[i + 1]) < u) i++;
+    const t = (u - Math.log(f[i])) / Math.log(f[i + 1] / f[i]);
+    for (let y = 0; y < ch; y++) {
+      const a = (1 - y / (ch - 1)) * (angles.length - 1), j = Math.min(Math.floor(a), angles.length - 2), s = a - j;
+      const at = n => relative[n][j] * (1 - s) + relative[n][j + 1] * s;
+      value[y * cw + x] = at(i) * (1 - t) + at(i + 1) * t;
+    }
+  }
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const n = y * cw + x, v = value[n], up = v >= -6;
+    const edge = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dy]) => x + dx >= 0 && x + dx < cw && y + dy >= 0 && y + dy < ch && (value[n + dx + dy * cw] >= -6) !== up);
+    image.data.set([...(edge ? ink : colors[Math.max(0, Math.min(9, Math.floor((v + 30) / 3)))]), 255], 4 * n);
+  }
+  canvas.getContext("2d").putImageData(image, 0, 0);
+  const [, grid] = axisX(f0, f1, w, h), Y = a => T + ch * (1 - a / last);
+  const step = last > 90 ? 30 : 15; let marks = "";
+  for (let a = 0; a <= last; a += step) marks += `<line x1="${L}" x2="${w - R}" y1="${Y(a)}" y2="${Y(a)}" stroke="var(--surface)" stroke-opacity=".35"/><text x="${L - 6}" y="${Y(a) + 4}" text-anchor="end">${a}°</text>`;
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.innerHTML = grid + `<image href="${canvas.toDataURL()}" x="${L}" y="${T}" width="${cw}" height="${ch}" preserveAspectRatio="none"/>` + marks;
+  section.querySelector(".legend").innerHTML = `<span>dB:</span>` + ramp.map((c, i) => `<span><i style="background:${c};height:11px;margin-right:3px"></i>${i === 0 ? "below −27" : i === 9 ? "above −3" : `−${30 - 3 * i} to −${27 - 3 * i}`}</span>`).join("") + `<span><i style="background:var(--ink)"></i>line: −6 dB</span>`;
+  svg.onpointermove = e => {
+    const box = svg.getBoundingClientRect(), x = (e.clientX - box.left) * w / box.width, y = (e.clientY - box.top) * h / box.height;
+    if (x < L || x > w - R || y < T || y > h - B) return svg.onpointerleave();
+    const i = nearest(f, f0 * (f1 / f0) ** ((x - L) / cw)), j = Math.round((1 - (y - T) / ch) * (angles.length - 1));
+    tip(section, svg, w, e, x, `<b>${f[i].toFixed(0)} Hz, ${angles[j]}°</b><br>${relative[i][j].toFixed(1)} dB re on-axis<br>${spl[i][j].toFixed(1)} dB SPL`);
+  };
+  svg.onpointerleave = () => { const b = section.querySelector(".tip"); if (b) b.hidden = true; };
+}
+
+function drawResults() {
+  const r = state.result; if (!r) return;
+  const x = r.frequency_hz, c = ["var(--s1)", "var(--s2)", "var(--s3)"], one = (name, y) => ({name, x, y, color: c[0]});
+  const measured = kind => state.measured[kind] ? [{name: state.measured[kind].name, x: state.measured[kind].frequency_hz, y: state.measured[kind].magnitude, color: "var(--ink)", dash: true}] : [];
+  $("results").hidden = false;
+  polarMap();
+  lineChart("spl", [...Object.entries(r.spl_db).map(([a, y], i) => ({name: a === "0" ? "on axis" : `${a}°`, x, y, color: c[i]})), ...measured("spl_db")], {span: 60});
+  lineChart("impedance", [one("impedance", r.impedance_ohm), ...measured("impedance_ohm")], {digits: 2, zero: true});
+  lineChart("excursion", [one("excursion", r.excursion_peak_mm)], {digits: 4, zero: true});
+  lineChart("delay", [one("group delay", r.group_delay_ms)], {digits: 3});
+  const show = (v, d) => v === null ? "–" : v.toFixed(d);
+  $("table").innerHTML = `<tr><th>Hz</th>${Object.keys(r.spl_db).map(a => `<th>dB SPL, ${a}°</th>`).join("")}<th>Ω</th><th>Ω phase, °</th><th>mm peak</th><th>delay, ms</th></tr>`
+    + x.map((f, i) => `<tr><td>${f.toFixed(1)}</td>${Object.values(r.spl_db).map(y => `<td>${show(y[i], 2)}</td>`).join("")}<td>${show(r.impedance_ohm[i], 3)}</td><td>${show(r.impedance_phase_deg[i], 1)}</td><td>${show(r.excursion_peak_mm[i], 5)}</td><td>${show(r.group_delay_ms[i], 4)}</td></tr>`).join("");
+  $("warnings").hidden = !r.warnings.length;
+  $("warnings").innerHTML = `<b>⚠ ${r.warnings.length === 1 ? "Warning" : `${r.warnings.length} warnings`}</b><ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawResults);
+let resizing = 0;
+addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(drawResults, 200); });
+
+async function run() {
+  state.abort?.abort();
+  const abort = state.abort = new AbortController();
+  try {
+    showError("");
+    const shape = hornRequest();
+    if (!shape) throw new Error("Choose a file for the horn first.");
+    const {horn} = await (await post("/api/outline", JSON.stringify(shape), abort.signal)).json();
+    const request = simulationRequest(horn);
+    $("busy").hidden = false; $("busy_text").textContent = "Starting"; $("bar").removeAttribute("value");
+    const mark = stamp, reader = (await post("/api/simulate", JSON.stringify(request), abort.signal)).body.getReader(), decoder = new TextDecoder();
+    let text = "", result = null;
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, {stream: true});
+      const lines = text.split("\n"); text = lines.pop();
+      for (const line of lines) {
+        const m = JSON.parse(line);
+        if (m.error) throw new Error(m.error);
+        if (m.result) result = m.result;
+        else { $("busy_text").textContent = `Sound field ${m.done + 1} of ${m.of}`; $("bar").max = m.of; $("bar").value = m.done; }
+      }
+    }
+    if (!result) throw new Error("The studio stopped before the result was ready. See the terminal.");
+    state.result = result; state.request = request; $("stale").hidden = mark === stamp;
+    drawResults();
+  } catch (e) { if (e.name !== "AbortError") showError(e.message); }
+  finally { if (state.abort === abort) { state.abort = null; $("busy").hidden = true; } }
+}
+
+let stamp = 0, timer = 0;
+function changed() {
+  const shape = $("shape").value, model = $("driver_model").value;
+  document.querySelectorAll("[data-shape]").forEach(e => e.hidden = e.dataset.shape !== shape);
+  document.querySelectorAll("[data-driver]").forEach(e => e.hidden = e.dataset.driver !== model);
+  $("drawn").hidden = shape !== "draw"; $("from_file").hidden = shape !== "file";
+  $("mounting_fields").hidden = shape === "file" && Boolean(state.file?.outside);
+  $("thickness_row").hidden = $("mounting").value !== "free";
+  stamp++; $("stale").hidden = !state.result;
+  remember(); clearTimeout(timer); timer = setTimeout(refreshOutline, 150);
+}
+$("fields").addEventListener("input", e => { if (e.target.type !== "file") changed(); });
+$("fields").addEventListener("submit", e => { e.preventDefault(); run(); });
+$("stop").addEventListener("click", () => state.abort?.abort());
+
+async function readOutline() {
+  const file = $("outline_file").files[0]; if (!file) return;
+  state.file = null;
+  try {
+    const query = new URLSearchParams({name: file.name, unit: $("file_unit").value, axis: $("file_axis").value});
+    state.file = await (await post(`/api/outline_file?${query}`, file)).json();
+    $("file_state").textContent = `${file.name}: ${state.file.profile.length} points on the inner wall.`;
+    changed();
+  } catch (e) { changed(); clearTimeout(timer); turn++; state.outline = null; drawOutline(); showError(e.message); }
+}
+for (const id of ["outline_file", "file_unit", "file_axis"]) $(id).addEventListener("change", readOutline);
+
+let unknown = null;
+function useMeasured(kind, curve) {
+  state.measured[kind] = curve; $("measured_kind").hidden = true;
+  $("measured_state").textContent = `${curve.name}: shown dashed in the ${kind === "spl_db" ? "SPL" : "impedance"} chart. Level only; its phase is not used.`;
+  drawResults();
+}
+$("measured_file").addEventListener("change", async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const curve = await (await post(`/api/response?${new URLSearchParams({name: file.name})}`, file)).json();
+    curve.name = file.name; showError("");
+    if (curve.quantity) useMeasured(curve.quantity, curve); else { unknown = curve; $("measured_kind").hidden = false; }
+  } catch (error) { showError(error.message); $("error").scrollIntoView({block: "nearest"}); }
+});
+$("measured_kind").addEventListener("click", e => { if (e.target.dataset.kind) useMeasured(e.target.dataset.kind, unknown); });
+
+$("save").addEventListener("click", async () => {
+  $("save").disabled = true;
+  try {
+    const answer = await post("/api/bundle", JSON.stringify({...state.request, flight_off: $("flight_off").checked}));
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await answer.blob()); link.download = "os-lem-result.zip"; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  } catch (e) { showError(e.message); $("error").scrollIntoView({block: "nearest"}); }
+  finally { $("save").disabled = false; }
+});
+changed();
+</script>
+</body>
+</html>

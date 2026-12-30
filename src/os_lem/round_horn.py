@@ -68,6 +68,8 @@ def horn_body(profile: Sequence[Point], outside: Sequence[Point] | None = None) 
     inner = [(float(z), float(r)) for z, r in profile]
     if outside is None:
         z_mouth = inner[-1][0]
+        if any(z > z_mouth for z, _ in inner):
+            raise ValueError("the wall reaches beyond its mouth edge (a rolled-back lip), so it cannot end in a baffle")
         inner = [(z - z_mouth, r) for z, r in inner]
         return RoundBody(((inner[0][0], 0.0), *inner), baffled=True)
     return RoundBody(((inner[0][0], 0.0), *inner, *((float(z), float(r)) for z, r in outside)))

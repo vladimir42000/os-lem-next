@@ -12,6 +12,12 @@ result = run_simulation(model, np.geomspace(20, 20000, 300))
 print(result.zin_mag_ohm, result.cone_excursion_peak_mm)
 ```
 
+In the browser, a driver on a round horn that you choose, draw or load; nothing leaves your computer:
+
+```
+python -m os_lem.studio
+```
+
 Round horns, free-standing or baffled, up to 30 kHz:
 
 ```

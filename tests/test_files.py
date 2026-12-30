@@ -8,7 +8,9 @@ import numpy as np
 import pytest
 import yaml
 
-from os_lem import read_response, run_simulation, write_bundle, write_frd, write_zma
+from os_lem import files, read_response, run_simulation, write_bundle, write_frd, write_zma
+from os_lem.errors import SchemaError
+from os_lem.parser import load_model, load_yaml
 
 ROOT = Path(__file__).parents[1]
 POC3 = ROOT / "tests/reference/poc3"
@@ -221,3 +223,82 @@ def test_bundle_rejects_an_id_that_leaves_the_folder(tmp_path):
     with pytest.raises(ValueError, match="file name"):
         write_bundle(run_simulation(model, [100.0]), tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+def test_a_file_says_what_it_holds_and_the_other_use_is_refused(tmp_path):
+    # AKABAK names the unit in its header; the endings .TXT say nothing
+    assert read_response(POC3 / "POC3SP.FRD").quantity == "spl_db"
+    assert read_response(ROOT / "tests/reference/poc2/POC2IMP.TXT").quantity == "impedance_ohm"
+    assert read_response(POC3 / "POC3XCR.TXT").quantity is None  # an excursion
+    for name, header, expected in (
+        ("a.frd", "", "spl_db"),
+        ("a.ZMA", "", "impedance_ohm"),
+        ("a.txt", "", None),
+        ("a.txt", "* Freq(Hz) Z(Ohms) Phase(degrees)", "impedance_ohm"),
+        ("a.frd", "* Freq(Hz) Z(\u2126) Phase(degrees)", "impedance_ohm"),  # the header knows better
+        ("a.frd", "* SPL(dB) at 8 ohm", None),
+    ):
+        (tmp_path / name).write_text(f"{header}\n20 80 1\n30 81 2\n", encoding="utf-8")
+        data = read_response(tmp_path / name)
+        assert data.quantity == expected
+        assert data.phase_reference_distance_m is None
+    (tmp_path / "b.zma").write_text("20 8 1\n")
+    with pytest.raises(ValueError, match="impedance_ohm"):
+        read_response(tmp_path / "b.zma").pressure_rms_pa
+    with pytest.raises(ValueError, match="spl_db"):
+        read_response(POC3 / "POC3SP.FRD").impedance_ohm
+
+
+@pytest.mark.parametrize("distance_m", [0.0, 1.0, 0.1 + 0.2])
+def test_our_own_file_says_which_distance_was_taken_off(tmp_path, distance_m):
+    result = run_simulation(load_model(POC3 / "model.yaml"), [100.0, 200.0])
+    write_bundle(result, tmp_path, phase_reference_distance_m=distance_m)
+    data = read_response(tmp_path / "spl_total.frd")
+    assert (data.quantity, data.phase_reference_distance_m) == ("spl_db", distance_m)
+
+
+def test_an_announced_but_empty_phase_column_is_refused(tmp_path):
+    path = tmp_path / "a.txt"
+    for row in ("20 80", "20\t80\t"):
+        path.write_text(f"* Freq(Hz)\tSPL(dB)\tPhase(deg)\n{row}\n")
+        with pytest.raises(ValueError, match="empty"):
+            read_response(path)
+
+
+@pytest.mark.parametrize("fails", ["writing", "moving"])
+def test_a_disk_error_leaves_the_folder_as_it_was(tmp_path, monkeypatch, fails):
+    result = run_simulation(load_model(POC3 / "model.yaml"), [100.0, 200.0])
+    (tmp_path / "zin.zma").write_text("mine")
+    if fails == "moving":
+        (tmp_path / "summary.json").mkdir()  # the last file cannot take its place
+        expected = {"zin.zma", "summary.json"}
+    else:
+        write_text = files.Path.write_text
+
+        def full_disk(path, *args, **kwargs):
+            if path.name == "summary.json":
+                raise OSError("No space left on device")
+            return write_text(path, *args, **kwargs)
+
+        monkeypatch.setattr(files.Path, "write_text", full_disk)
+        expected = {"zin.zma"}
+        with pytest.raises(OSError):
+            write_bundle(result, tmp_path / "new/folder")
+    with pytest.raises(OSError):
+        write_bundle(result, tmp_path)
+    assert {p.name for p in tmp_path.iterdir()} == expected
+    assert (tmp_path / "zin.zma").read_text() == "mine"
+
+
+def test_a_repeated_key_is_refused(tmp_path):
+    path = tmp_path / "a.yaml"
+    path.write_text("driver:\n  Re: 6\n  Le: 1\n  Re: 8\n")
+    with pytest.raises(SchemaError, match="'Re' is given twice, in lines 2 and 4"):
+        load_model(path)
+    with pytest.raises(SchemaError, match="twice"):
+        load_yaml('elements: [{id: a, "id": b}]')
+    # the same key in different places, and a merged one that is changed, are no repetition
+    text = "a: &a {x: 1, y: 2}\nb: &b {<<: *a, x: 3}\nc: {<<: *b, y: 4}\n"
+    assert load_yaml(text) == yaml.safe_load(text) == {"a": {"x": 1, "y": 2}, "b": {"x": 3, "y": 2}, "c": {"x": 3, "y": 4}}
+    for example in [*ROOT.glob("examples/*.yaml"), *ROOT.glob("tests/reference/*/model.yaml")]:
+        assert load_model(example) == yaml.safe_load(example.read_text())

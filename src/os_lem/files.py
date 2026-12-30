@@ -7,8 +7,10 @@ Phase follows exp(+j*omega*t), as in AKABAK.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib import metadata
@@ -41,18 +43,27 @@ _FORMATS = tuple(  # separator, number
 @dataclass(frozen=True)
 class ResponseData:
     frequency_hz: np.ndarray
-    magnitude: np.ndarray  # in the file's unit: dB SPL in FRD, ohm in ZMA
+    magnitude: np.ndarray  # in the unit that ``quantity`` names
     phase_deg: np.ndarray | None
+    quantity: str | None = None  # "spl_db" or "impedance_ohm"; None if the file does not say
+    # Distance whose time of flight was taken off the phase; None if the file does not say.
+    phase_reference_distance_m: float | None = None
 
     @property
     def pressure_rms_pa(self) -> np.ndarray:
-        """Complex RMS pressure, if the file holds dB SPL (re 20 uPa RMS)."""
+        """Complex RMS pressure from dB SPL (re 20 uPa RMS). Refused if the file is known to hold ohms."""
+        self._refuse("impedance_ohm")
         return P_REF * 10.0 ** (self.magnitude / 20.0) * self._phase_factor()
 
     @property
     def impedance_ohm(self) -> np.ndarray:
-        """Complex impedance, if the file holds ohms."""
+        """Complex impedance from ohms. Refused if the file is known to hold dB SPL."""
+        self._refuse("spl_db")
         return self.magnitude * self._phase_factor()
+
+    def _refuse(self, quantity: str) -> None:
+        if self.quantity == quantity:
+            raise ValueError(f"the file holds {quantity}")
 
     def _phase_factor(self) -> np.ndarray:
         if self.phase_deg is None:
@@ -109,14 +120,31 @@ def read_rows(
     return [values for values, _ in first], [comment for _, comment in first]
 
 
+_FLIGHT_NOTE = "* Time of flight taken off the phase:"
+
+
+def _quantity(name: str, header: str) -> str | None:
+    """What the column header names or, if it names neither, what the file ending stands for."""
+    named = {
+        quantity
+        for quantity, words in (("spl_db", r"\b(spl|db)\b"), ("impedance_ohm", r"\b(ohms?|impedance)\b|\u03a9|\u2126"))
+        if re.search(words, header, re.IGNORECASE)
+    }
+    if named:
+        return named.pop() if len(named) == 1 else None
+    return {".frd": "spl_db", ".zma": "impedance_ohm"}.get(Path(name).suffix.lower())
+
+
 def read_response(path: str | Path) -> ResponseData:
     """Read FRD, ZMA or a REW / AKABAK text export.
+
+    The result states dB SPL or ohms where the last header line or the file ending does.
 
     Lines that do not start with a number are headers or comments and are skipped.
     Text behind the numbers of a line is a comment.
     """
     lines: list[tuple[int, str]] = []
-    header = ""
+    header, flight_m = "", None
     # Headers may hold degree signs in an old code page; the data is ASCII.
     for count, line in enumerate(Path(path).read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
         # Above the data a line may start with a date; between the data that is a damaged number.
@@ -125,15 +153,25 @@ def read_response(path: str | Path) -> ResponseData:
             lines.append((count, line))
         elif not lines and line.strip():
             header = line
+            if line.startswith(_FLIGHT_NOTE):
+                flight_m = float(line.removeprefix(_FLIGHT_NOTE).strip().removesuffix("m"))
     if not lines:
         raise ValueError(f"{path}: no data lines")
     rows, comments = read_rows(path, lines, (2, 3), "frequency and magnitude, and at most a phase")
     table = np.array(rows)
     if not np.isfinite(table).all() or np.any(table[:, 0] < 0) or np.any(np.diff(table[:, 0]) <= 0):
         raise ValueError(f"{path}: values must be finite and frequencies must increase")
-    if table.shape[1] == 2 and "phase" in header.lower() and any(comments):
-        raise ValueError(f"{path}: the header names a phase, but {next(filter(None, comments))!r} is not a number")
-    return ResponseData(table[:, 0], table[:, 1], table[:, 2] if table.shape[1] == 3 else None)
+    # Column titles name a frequency too; a title such as "Amplitude (Phase)" of AKABAK does not.
+    titles = "phase" in header.lower() and re.search(r"freq|hz", header, re.IGNORECASE)
+    if table.shape[1] == 2 and titles:
+        found = next(filter(None, comments), None)
+        raise ValueError(
+            f"{path}: the header names a phase, but "
+            + ("its column is empty" if found is None else f"{found!r} is not a number")
+        )
+    return ResponseData(
+        table[:, 0], table[:, 1], table[:, 2] if table.shape[1] == 3 else None, _quantity(str(path), header), flight_m
+    )
 
 
 _FRD_HEADER = "* Freq(Hz)\tSPL(dB)\tPhase(deg)"
@@ -217,7 +255,7 @@ def write_bundle(
 
     Input impedance goes to ZMA, everything else to CSV. Velocity, displacement,
     pressure and flow are RMS. Existing files of the same name are replaced;
-    if any value cannot be written, no file is. A group delay that does not exist is ``nan``.
+    if any value or file cannot be written, the folder stays as it was. A group delay that does not exist is ``nan``.
     """
     from . import __version__
     from .api import LineProfileResult, spl_sources
@@ -234,7 +272,7 @@ def write_bundle(
     texts: dict[str, str] = {}
     f = result.frequencies_hz
     flight_off = np.exp(2j * np.pi * f * flight_s)
-    frd_header = f"* Time of flight taken off the phase: {float(phase_reference_distance_m)!r} m\n{_FRD_HEADER}"
+    frd_header = f"{_FLIGHT_NOTE} {float(phase_reference_distance_m)!r} m\n{_FRD_HEADER}"
     given = {observation.id: observation for observation in result.model.observations}
     observations = {}
     for name, series in result.series.items():
@@ -299,7 +337,41 @@ def write_bundle(
     texts["summary.json"] = json.dumps(summary, indent=2, default=lambda value: value.tolist()) + "\n"
 
     directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
-    for file, text in texts.items():
-        (directory / file).write_text(text, encoding="utf-8")
+    _write_all(directory, texts)
     return [directory / file for file in texts]
+
+
+def _write_all(directory: Path, texts: dict[str, str]) -> None:
+    """Write every file or, on an error, leave the folder as it was."""
+    created = [folder for folder in (directory, *directory.parents) if not folder.exists()]
+    placed: list[str] = []
+    kept: list[str] = []
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        # A folder on the same disk, so that moving a file is one step that needs no space.
+        with tempfile.TemporaryDirectory(dir=directory, prefix=".unfinished_") as work:
+            new, old = Path(work, "new"), Path(work, "old")
+            new.mkdir()
+            old.mkdir()
+            for file, text in texts.items():
+                (new / file).write_text(text, encoding="utf-8")
+            try:
+                for file in texts:
+                    if (directory / file).exists():
+                        if not (directory / file).is_file():
+                            raise FileExistsError(f"{directory / file} is not a file")
+                        os.replace(directory / file, old / file)
+                        kept.append(file)
+                    os.replace(new / file, directory / file)
+                    placed.append(file)
+            except BaseException:
+                for file in placed:
+                    (directory / file).unlink()
+                for file in kept:
+                    os.replace(old / file, directory / file)
+                raise
+    except BaseException:
+        for folder in created:  # the innermost first
+            if folder.exists():
+                folder.rmdir()
+        raise
