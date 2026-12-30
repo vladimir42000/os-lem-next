@@ -65,8 +65,7 @@
   field solver (flanged): |R| and end correction within 8 %, as the paper states. SPL on the axis of an
   `unflanged_piston` in 4pi (its default): within 0.25 dB of the exact gain up to ka = 2, 0.5 dB and 1.1 degrees of
   the field solver.
-- 400 random networks (ducts, lines, loops), 10 Hz to 20 kHz: electrical power equals losses plus radiated power, and
-  turning every line around keeps the impedance, within 1e-11. By hand, no test.
+- 400 random networks, 10 Hz to 20 kHz: power balance, and lines turned around, within 1e-11. By hand, no test.
 - A radiator's SPL comes from the flow through it, so chambers and ducts on the driver's front node count; its area need not
   be Sd. Piston behind 0.5 l, up to ka = 1: within 0.005 dB of the closed form, 0.05 dB of a zero-length round horn.
 - First comparison with a measured horn: the ST260W, free-standing, 260 mm, on a Celestion
