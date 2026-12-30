@@ -5,6 +5,7 @@ import pytest
 from scipy.integrate import quad
 from scipy.special import i1e, j1, k1e, y1
 
+from os_lem import run_simulation
 from os_lem.constants import C0, PI, RHO0, Z0
 from os_lem.elements.radiator import (
     piston_radius_from_area,
@@ -156,3 +157,57 @@ def test_pipe_end_resistance_has_the_exact_limit_and_stays_positive(model, divis
     assert _pipe_end(model, 0.01).real == pytest.approx(0.01**2 / divisor, rel=2e-3)
     resistance = [_pipe_end(model, ka).real for ka in np.geomspace(1e-3, 30, 500)]
     assert min(resistance) > 0
+
+
+def _on_axis_gain(ka: float, **observation) -> tuple[float, complex]:
+    """On-axis gain over a point source of the same power, and pressure times distance per mouth flow."""
+    area, distance = 1e-3, 10.0
+    f = ka * C0 / piston_radius_from_area(area) / (2 * np.pi)
+    result = run_simulation({
+        "driver": {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mmd": 1e-2, "Cms": 5e-4,
+                   "Rms": 0.5, "Sd": 0.012, "node_front": "mouth", "node_rear": "rear"},
+        "elements": [{"id": "end", "type": "radiator", "node": "mouth", "model": "unflanged_piston", "area": area},
+                     {"id": "box", "type": "volume", "node": "rear", "value": 0.01}],
+        "observations": [{"id": "p", "type": "spl", "target": "end", "distance": distance, **observation},
+                         {"id": "q", "type": "element_volume_velocity", "target": "end"},
+                         {"id": "node", "type": "node_pressure", "target": "mouth"}],
+    }, [f])  # fmt: skip
+    pressure, flow = result.pressure_rms_pa("p")[0], result.series["q"][0]
+    power = (result.series["node"][0] * np.conj(flow)).real
+    no_flight = pressure * distance * np.exp(1j * ka / piston_radius_from_area(area) * distance)
+    return 4 * np.pi * abs(no_flight) ** 2 / (RHO0 * C0 * power), no_flight / flow
+
+
+@pytest.mark.parametrize("ka", [0.1, 0.5, 1.0, 1.5, 2.0])
+@pytest.mark.parametrize("space", [{}, {"radiation_space": "4pi"}])
+def test_open_pipe_end_has_the_exact_gain_on_its_axis(ka, space):
+    """Levine and Schwinger 1948: gain on the axis = (ka)^2 / (1 - |R|^2); 2.9 dB at ka = 1.
+
+    The limit is what the 8 % that the impedance fit may be off can do to it.
+    """
+    modulus, _ = _levine_schwinger(ka)
+    exact_db = 10 * np.log10(ka**2 / (1 - modulus**2))
+    gain_db = 10 * np.log10(_on_axis_gain(ka, **space)[0])
+    print(ka, exact_db, gain_db)
+    assert gain_db == pytest.approx(exact_db, abs=0.25)
+
+
+@pytest.mark.parametrize("ka", [0.5, 1.0, 2.0])
+def test_open_pipe_end_level_and_phase_on_axis_agree_with_the_field_solver(ka):
+    """A thin pipe with a piston at its far end, against the pressure per flow through the mouth."""
+    radius, length, distance = 0.05, 0.6, 100.0
+    k = ka / radius
+    body = horn_body([(-length, radius), (0, radius)],
+                     [(0, radius + 5e-4), (-length - 0.01, radius + 5e-4), (-length - 0.01, 0)])  # fmt: skip
+    field = solve_round_body(body, k * C0 / (2 * np.pi))
+    # Plane waves in the pipe: the piston's velocity and pressure give the wave sent to the mouth, whose far
+    # pressure on the axis is j k a^2 / 2 times it, and the flow through the mouth.
+    z = field.source_impedance_normalized
+    velocity = np.cos(k * length) - 1j * z * np.sin(k * length)
+    per_flow = field.pressure_rms_pa(distance, 0.0) * distance * np.exp(1j * k * distance)
+    per_flow /= velocity * np.pi * radius**2
+    ours = _on_axis_gain(ka)[1] * piston_radius_from_area(1e-3) / radius  # same ka: scales as 1 / size
+    ratio = ours / per_flow
+    print(ka, 20 * np.log10(abs(ratio)), np.angle(ratio, deg=True))
+    assert abs(20 * np.log10(abs(ratio))) < 0.6
+    assert abs(np.angle(ratio, deg=True)) < 5

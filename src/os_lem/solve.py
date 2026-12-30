@@ -19,7 +19,7 @@ from .assemble import (
 from .constants import P_REF
 from .errors import ValidationError
 from .elements.duct import duct_admittance
-from .elements.radiator import radiator_impedance, radiator_observation_transfer
+from .elements.radiator import on_axis_gain, radiator_impedance, radiator_observation_transfer
 from .elements.volume import volume_admittance
 from .elements.waveguide_1d import (
     area_at_position,
@@ -629,7 +629,7 @@ def radiator_observation_pressure(
     """Return complex on-axis pressure for one radiator or round horn over a sweep.
 
     The phase holds the time of flight, so pressures of different sources add.
-    For a radiator: far field, ``distance_m`` from its centre.
+    For a radiator: far field on its own axis, ``distance_m`` from its centre.
     For a round horn: the computed field, ``distance_m`` from the centre of the
     mouth, valid outside the sphere that encloses the body; ``radiation_space``
     does not apply to it.
@@ -652,7 +652,8 @@ def radiator_observation_pressure(
         h_q = radiator_observation_transfer(
             payload.model, float(omega), distance_m, radiation_space=radiation_space
         )
-        observation_pressure[idx] = h_q * q_rad
+        gain = on_axis_gain(payload.model, float(omega), payload.area_m2, radiation_space)
+        observation_pressure[idx] = h_q * gain * q_rad
 
     return observation_pressure
 
