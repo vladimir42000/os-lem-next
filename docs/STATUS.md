@@ -5,8 +5,7 @@
 - Profiles: conical, exponential, stretched_tractrix (stretched to the given length; the closed form within 1e-9).
 - Driver mass: the solver uses the bare mass (Mmd). `ts_classic` and a data sheet's mass (`Mms_with_air`) have the
   free-air load 8/3 rho a^3 taken off once; `Mmd` is used as given. Hornresp's Mmd and fs agree within 0.05 %.
-- Driver measured in a baffle: `Mmd` and `Rms` beside Fs, Q and Vas. A made-up 15 inch driver, Fs and Q read off its exact
-  impedance curve: Bl within 0.2 %. Without the two, its mass comes out 24 % high and its Rms 41 %.
+- Driver measured in a baffle: add `Mmd` and `Rms`. Made-up 15 inch: Bl within 0.2 %; without them mass 24 %, Rms 41 % high.
 - Each value takes only units of its own quantity (g, mm/N, N/A, N s/m, kHz, ...), must be finite and in range,
   in both driver models, elements and observations. `summary.json` states the driver values used, version and commit.
 - Closed box in absolute values, 5 Hz to 5 kHz: impedance, excursion and complex SPL equal the exact circuit
@@ -134,7 +133,6 @@
 - 2026-12-30 The profile `tractrix` is `stretched_tractrix`; the old name is refused. Results identical to the bit.
 - 2026-12-30 The key `Mms` is refused in both driver models: it was bare, then with air. Old files: `Mmd`.
   Air is taken off since then; `ts_classic` examples moved by up to 1.1 dB, 0.5 on average, the others not.
-- 2026-12-29 Left to Claude by Vladimir after an outside audit: driver mass, phase, tractrix name, tag.
 - 2026-12-29 An export keeps the time of flight unless told otherwise. Radiator FRDs written before lack it.
 - 2026-12-29 1D lines are solved for the waves sent into both ends, not end pressures. Results moved by under 1e-9.
 - 2026-12-29 `mouth_directivity_only` is refused, as two outside audits advised: it put the piston
