@@ -10,16 +10,13 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 3 (4g, 4f, 5 first version). Last review: 2026-12-30, of PR 11 to 15.
-Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g, 4f and the studio.
+Tasks merged since the last review: 4 (4g, 4f, 5 first version, 6). Last review: 2026-12-30, of PR 11 to 15.
+Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g, 4f, the studio and the optimiser.
 
 **5. Studio, second step.** [Sonnet, medium effort] What Vladimir misses after trying the first version
 (`python -m os_lem.studio`). Likely: open a saved `model.yaml`, keep an earlier result for comparison, the 1D networks.
-*Blocked until Vladimir has tried it for ten minutes.*
-
-**6. Optimiser for round horns.** [Sonnet, medium effort] Move `adaptive.py` and `workshop.py` from os-lem-opt.
-Goal function: smooth directivity and impedance. A button in the studio can come later.
-*Needs Vladimir: what "good" means; until then build it with weights that can be changed.*
+*Blocked until Vladimir has tried it for ten minutes.* A button for the optimiser (`os_lem.optimize`; its `progress`
+can stop it) once he has said what "good" means: band, coverage, and which of the four terms counts most.
 
 **7. Choose the 3D engine.** [Opus, high effort] Same three cases (cap on a sphere, baffled piston, round
 horn against our own solver) on bempp-cl, NGSolve BEM and BEAT Engine. Compare error,
