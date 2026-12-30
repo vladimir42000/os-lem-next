@@ -14,6 +14,7 @@ the radius is linear between them.
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 import numpy as np
 
@@ -110,6 +111,7 @@ def area_at_position(
     return float(math.pi * radius * radius)
 
 
+@lru_cache(maxsize=256)  # asked for again at every frequency
 def segment_midpoint_areas(
     length_m: float,
     area_start_m2: float,
@@ -120,10 +122,70 @@ def segment_midpoint_areas(
     if segments <= 0:
         raise ValueError("segments must be > 0")
     dx = length_m / segments
-    return np.array(
+    areas = np.array(
         [area_at_position(length_m, area_start_m2, area_end_m2, (i + 0.5) * dx, profile) for i in range(segments)],
         dtype=float,
     )
+    areas.setflags(write=False)
+    return areas
+
+
+MIN_SEGMENTS, MAX_SEGMENTS = 8, 16384
+SEGMENT_ERROR_CHOSEN = 0.001  # allowed where we choose the number of segments
+SEGMENT_ERROR_WARNING = 0.005  # above this, a given number is called too coarse
+
+
+def _line_scattering(travel_np: np.ndarray, areas_m2: np.ndarray) -> np.ndarray:
+    """Waves that leave a stepped line for a wave of 1 sent in, shape (3, frequencies).
+
+    Reflected at node_a, reflected at node_b, and passed through; normalized to power and to
+    the end areas (first and last entry), with one segment for each area between. ``travel_np``
+    is gamma * length of the whole line. Every value is bounded, whatever the line is connected to.
+    """
+    step = np.exp(-travel_np / (len(areas_m2) - 2))
+    reflections = (areas_m2[:-1] - areas_m2[1:]) / (areas_m2[:-1] + areas_m2[1:])
+    at_a, at_b, through = np.zeros_like(step), np.zeros_like(step), np.ones_like(step)
+    for i, r in enumerate(reflections):
+        if i:
+            at_b, through = at_b * step**2, through * step
+        between = 1.0 / (1.0 - at_b * r)
+        at_a = at_a + through**2 * r * between
+        at_b = (1.0 - r * r) * at_b * between - r
+        through = through * math.sqrt(1.0 - r * r) * between
+    return np.array([at_a, at_b, through])
+
+
+def segment_error(travel_np, length_m, area_start_m2, area_end_m2, profile, segments: int, finer: int) -> np.ndarray:
+    """How far a line of ``segments`` steps is from one of ``finer`` steps, per frequency.
+
+    The larger of two things: the change of the waves it reflects and passes on, relative to the
+    wave sent in; and the relative change of its total acoustic mass or compliance, which
+    decides at low frequencies, where the first is small for any line.
+    """
+    scattering, mass_and_compliance = [], []
+    for n in (segments, finer):
+        areas = segment_midpoint_areas(length_m, area_start_m2, area_end_m2, n, profile)
+        scattering.append(_line_scattering(travel_np, np.array([area_start_m2, *areas, area_end_m2])))
+        mass_and_compliance.append(np.array([np.mean(1.0 / areas), np.mean(areas)]))
+    static = np.max(np.abs(mass_and_compliance[0] / mass_and_compliance[1] - 1.0))
+    return np.maximum(np.max(np.abs(scattering[0] - scattering[1]), axis=0), static)
+
+
+def segments_needed(travel_np, length_m, area_start_m2, area_end_m2, profile) -> tuple[int, float]:
+    """Number of segments for which doubling it changes the line by less than SEGMENT_ERROR_CHOSEN,
+    and the change that is left."""
+    def change(n):
+        return float(np.max(segment_error(travel_np, length_m, area_start_m2, area_end_m2, profile, n, 2 * n)))
+
+    # The steps of a line reflect in phase where a segment is half a wave long; there, doubling the
+    # number may change nothing. So start well below. A line of constant area has no steps.
+    areas = segment_midpoint_areas(length_m, area_start_m2, area_end_m2, MIN_SEGMENTS, profile)
+    if np.allclose([*areas, area_end_m2], area_start_m2, rtol=1e-12, atol=0.0):
+        return MIN_SEGMENTS, 0.0
+    n = min(max(MIN_SEGMENTS, math.ceil(np.max(np.abs(np.imag(travel_np))) / 1.5)), MAX_SEGMENTS)
+    while (left := change(n)) > SEGMENT_ERROR_CHOSEN and 2 * n <= MAX_SEGMENTS:
+        n *= 2
+    return n, left
 
 
 def uniform_segment_transfer(

@@ -50,7 +50,7 @@ class Waveguide1DElement:
     area_start_m2: float
     area_end_m2: float
     profile: str | tuple[tuple[float, float], ...]  # name, or (x, radius) table
-    segments: int = 8
+    segments: int | None = None  # None: run_simulation chooses it for the frequencies solved
     loss: float | None = None
     flow_resistivity: float = 0.0
 

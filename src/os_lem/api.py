@@ -15,6 +15,12 @@ import numpy as np
 
 from .assemble import AssembledElement, AssembledSystem, assemble_system
 from .elements.duct import duct_admittance
+from .elements.waveguide_1d import (
+    SEGMENT_ERROR_WARNING,
+    propagation_and_impedance,
+    segment_error,
+    segments_needed,
+)
 from .elements.radiator import radiator_impedance
 from .constants import C0, P_REF
 from .model import (
@@ -28,6 +34,7 @@ from .model import (
 from .parser import normalize_model, resolved_radiation_space_for_term
 from .solve import (
     SolvedFrequencySweep,
+    checked_frequencies,
     round_horn_pressure,
     round_horn_volume_velocity,
     radiator_observation_pressure,
@@ -40,6 +47,8 @@ from .solve import (
     waveguide_line_profile_pressure,
     waveguide_line_profile_volume_velocity,
 )
+
+DUCT_MAX_KL = 0.5  # there the reactance of an open pipe is 9 % above the mass of a duct
 
 
 @dataclass(slots=True, frozen=True)
@@ -148,17 +157,25 @@ def run_simulation(model_dict: Mapping[str, Any], frequencies_hz: Sequence[float
         raise TypeError("model_dict must be a mapping")
 
     normalized_model, warnings = normalize_model(dict(model_dict))
+    # A line profile solves the whole network at a frequency of its own.
+    solved_hz = np.unique([
+        *checked_frequencies(frequencies_hz),
+        *(o.data["frequency"] for o in normalized_model.observations if o.type == "line_profile"),
+    ])
     for line in normalized_model.waveguides:
         if line.flow_resistivity > 0:
             warnings.append(f"{line.id}: experimental Miki equivalent-fluid stuffing; full cross-section, rigid fibres. Material density/resistivity calibration requires external validation.")
-            solved_hz = [*frequencies_hz, *(
-                o.data["frequency"]
-                for o in normalized_model.observations
-                if o.type == "line_profile" and o.data["target"] == line.id
-            )]
-            ratios = np.asarray(solved_hz, dtype=float) / line.flow_resistivity
+            ratios = solved_hz / line.flow_resistivity
             if np.any((ratios < 0.01) | (ratios > 1)):
                 warnings.append(f"{line.id}: some frequencies are outside 0.01 <= f/resistivity <= 1; porous-model extrapolation is unvalidated.")
+        warnings.extend(_settle_segments(line, solved_hz))
+    for duct in normalized_model.ducts:
+        limit_hz = DUCT_MAX_KL * C0 / (2 * np.pi * duct.length_m)
+        if solved_hz[-1] > limit_hz:
+            warnings.append(
+                f"{duct.id}: a duct is a lumped mass, too long for it above {limit_hz:.0f} Hz (k*L > {DUCT_MAX_KL:g}) and "
+                "more wrong the higher the frequency. Use a waveguide_1d of the same length and area."
+            )
     system = assemble_system(normalized_model)
     sweep = solve_frequency_sweep(normalized_model, system, frequencies_hz)
     series, units, observation_types = _evaluate_supported_observations(normalized_model, system, sweep)
@@ -173,6 +190,32 @@ def run_simulation(model_dict: Mapping[str, Any], frequencies_hz: Sequence[float
         observation_types=observation_types,
         model_dict=deepcopy(dict(model_dict)),
     )
+
+
+def _settle_segments(line: Waveguide1DElement, solved_hz: np.ndarray) -> list[str]:
+    """Choose the number of segments if none is given; say so if the given one is too coarse."""
+    gamma = np.array([
+        propagation_and_impedance(2 * np.pi * f, 1.0, float(line.loss or 0.0), line.flow_resistivity)[0]
+        for f in solved_hz
+    ])
+    shape = (gamma * line.length_m, line.length_m, line.area_start_m2, line.area_end_m2, line.profile)
+    needed, left = segments_needed(*shape)
+    if line.segments is None:
+        line.segments = needed
+        if left > SEGMENT_ERROR_WARNING:
+            return [f"{line.id}: even {needed} segments are too coarse for this area change and these frequencies."]
+        return []
+    if line.segments >= needed:
+        return []
+    error = segment_error(*shape, line.segments, needed)
+    wrong = error > SEGMENT_ERROR_WARNING
+    if not np.any(wrong):
+        return []
+    return [
+        f"{line.id}: segments: {line.segments} is too coarse from {solved_hz[wrong][0]:.0f} Hz up; the waves the line "
+        f"reflects and passes on are off by up to {100 * np.max(error):.2g} % of the wave sent in. "
+        f"Leave 'segments' out, or give {needed}."
+    ]
 
 
 def _spl_db(pressure_rms_pa: np.ndarray) -> np.ndarray:

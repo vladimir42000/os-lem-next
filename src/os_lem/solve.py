@@ -514,13 +514,7 @@ def waveguide_line_profile_particle_velocity(point, system, waveguide_id, points
     return _waveguide_sample_profile_quantity(point, system, waveguide_id, points, quantity="particle_velocity")
 
 
-def solve_frequency_sweep(
-    model: NormalizedModel,
-    system: AssembledSystem,
-    frequencies_hz: np.ndarray | list[float] | tuple[float, ...],
-) -> SolvedFrequencySweep:
-    """Solve the current coupled model over a 1D frequency sweep."""
-
+def checked_frequencies(frequencies_hz) -> np.ndarray:
     frequency_hz = np.asarray(frequencies_hz, dtype=np.float64)
     if frequency_hz.ndim != 1:
         raise ValueError("frequencies_hz must be a 1D sequence")
@@ -528,7 +522,17 @@ def solve_frequency_sweep(
         raise ValueError("frequencies_hz must not be empty")
     if not np.all(np.isfinite(frequency_hz) & (frequency_hz > 0.0)):
         raise ValueError("all frequencies_hz values must be finite and > 0")
+    return frequency_hz
 
+
+def solve_frequency_sweep(
+    model: NormalizedModel,
+    system: AssembledSystem,
+    frequencies_hz: np.ndarray | list[float] | tuple[float, ...],
+) -> SolvedFrequencySweep:
+    """Solve the current coupled model over a 1D frequency sweep."""
+
+    frequency_hz = checked_frequencies(frequencies_hz)
     points = [solve_frequency_point(model, system, float(f)) for f in frequency_hz]
 
     pressures = np.stack([point.pressures for point in points], axis=0)

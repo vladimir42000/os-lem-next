@@ -280,6 +280,7 @@ def write_bundle(
         "frequencies_hz": f.tolist(),
         "observations": observations,
         "warnings": list(result.warnings),
+        "waveguide_segments_used": {line.id: line.segments for line in result.model.waveguides},
         "driver_used": {
             "Mmd_bare_kg": driver.Mmd,
             "Cms_m_per_N": driver.Cms,

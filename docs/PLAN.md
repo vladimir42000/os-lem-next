@@ -10,16 +10,8 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 0. Last review: 2026-12-30, of PR 11 to 15.
-Version tag `v0.1.0`: when 4g and 4f are merged; the review after them needs to cover only those two.
-4g goes first: its errors are in SPL and impedance, with default settings and without a sign.
-
-**4g. Say when a 1D line is too coarse or a duct too long.** [Opus, medium effort] Pick the number of segments from
-the area change and the highest frequency, or warn; test an open cone against the exact spherical-wave solution (the
-present test has 400 segments and a rigid end). Warn when a `duct` reaches k*L about 0.5; test a vented box against a
-distributed port. Check stuffing at every frequency solved, for every line. `conical_line.yaml` (16 segments)
-is up to 3 dB off at its mouth near 1.9 kHz.
-No test notices another default number of segments (8, and 64 for shapes).
+Tasks merged since the last review: 1 (4g). Last review: 2026-12-30, of PR 11 to 15.
+Version tag `v0.1.0`: when 4f is merged too; the review after it needs to cover only 4g and 4f.
 
 **4f. Group delay that is right or says it is not.** [Opus, medium effort] A zero-pressure source must change
 nothing. Better: differentiate the phase locally (solve beside each frequency) instead of unwrapping. No value at a null.
