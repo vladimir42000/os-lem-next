@@ -102,16 +102,21 @@ def _independent_pressure(enclosure, frequency_hz):
     return pressure, zin
 
 
+def _delay_ms(response, frequency_hz):
+    """Group delay of a formula, from its values 1e-6 beside each frequency."""
+    below, above = frequency_hz * (1 - 1e-6), frequency_hz * (1 + 1e-6)
+    turn = np.angle(response(above) / response(below))
+    return -1000.0 * turn / (2.0 * np.pi * (above - below))
+
+
 @pytest.mark.parametrize("enclosure", ["closed_box", "bass_reflex", "transmission_line"])
 def test_acoustic_group_delay_uses_pressure_phase_not_spl_magnitude(enclosure):
     model = _model(enclosure)
     actual = run_simulation(model, FREQUENCIES)
-    independent_pressure, independent_zin = _independent_pressure(enclosure, FREQUENCIES)
+    independent_zin = _independent_pressure(enclosure, FREQUENCIES)[1]
 
     # Every source is 1 m away, which delays the whole pressure by 1 m / c.
-    expected_ms = 1000.0 / C0 - 1000.0 * np.gradient(
-        np.unwrap(np.angle(independent_pressure)), 2.0 * np.pi * FREQUENCIES,
-    )
+    expected_ms = 1000.0 / C0 + _delay_ms(lambda f: _independent_pressure(enclosure, f)[0], FREQUENCIES)
     actual_ms = 1000.0 * actual.series["acoustic_delay"]
 
     # Direct lumped/ABCD equations and the 64-piece uniform tube are algebraically
@@ -120,8 +125,11 @@ def test_acoustic_group_delay_uses_pressure_phase_not_spl_magnitude(enclosure):
     np.testing.assert_allclose(actual_ms, expected_ms, rtol=1e-8, atol=1e-6)
     assert np.max(np.abs(expected_ms)) > 0.01  # A returned zero series must fail.
 
-    expected_electrical_delay = -np.gradient(
-        np.unwrap(np.angle(actual.zin_complex_ohm)), 2.0 * np.pi * FREQUENCIES,
-    )
-    np.testing.assert_allclose(actual.series["electrical_delay"], expected_electrical_delay,
-                               rtol=1e-12, atol=1e-12)
+    expected_electrical_ms = _delay_ms(lambda f: _independent_pressure(enclosure, f)[1], FREQUENCIES)
+    np.testing.assert_allclose(1000.0 * actual.series["electrical_delay"], expected_electrical_ms, rtol=1e-8, atol=1e-6)
+
+    # Every frequency stands for itself: three of them, far apart, give the same values.
+    few = [0, 300, 599]
+    coarse = run_simulation(model, FREQUENCIES[few])
+    for name in ("acoustic_delay", "electrical_delay"):
+        np.testing.assert_allclose(coarse.series[name], actual.series[name][few], rtol=1e-9, atol=1e-12)

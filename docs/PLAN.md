@@ -10,20 +10,15 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 1 (4g). Last review: 2026-12-30, of PR 11 to 15.
-Version tag `v0.1.0`: when 4f is merged too; the review after it needs to cover only 4g and 4f.
-
-**4f. Group delay that is right or says it is not.** [Opus, medium effort] A zero-pressure source must change
-nothing. Better: differentiate the phase locally (solve beside each frequency) instead of unwrapping. No value at a null.
-Tests: silent source at 0.5 m beside one at 3 m with 1 kHz steps; two paths of known delay, coarse against dense.
-No test notices if the farthest instead of the nearest source gives the flight.
+Tasks merged since the last review: 2 (4g, 4f). Last review: 2026-12-30, of PR 11 to 15.
+Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g and 4f.
 
 **5. Studio, smallest useful version.** [Sonnet, medium effort] Move only what works from os-lem-studio
 (`backend/`, `frontend/`): choose or draw a round horn, enter a driver (ask for `Mms_with_air` or bare `Mmd`), see SPL,
 impedance and polar map. Use `write_bundle`, `read_response` and `read_outline_stl/csv`. First let
 `ResponseData` know whether it holds dB SPL or ohms and which distance was taken off its phase (unknown for foreign
 files), refuse a phase column that is announced but empty, and let `write_bundle` leave
-nothing behind on a disk error. Show `result.warnings` where they are seen.
+nothing behind on a disk error. Show `result.warnings` where they are seen, and leave a gap where a group delay is `nan`.
 Let `load_model` refuse a key given twice in a YAML file: the last one wins now, without a word.
 *Needs Vladimir: ten minutes of trying it.*
 

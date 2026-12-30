@@ -10,7 +10,7 @@ Needs NGSolve: pip install "os-lem[fem]"
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Sequence
 
@@ -84,11 +84,27 @@ class RoundSolution:
     _centre_z_m: float
     _radius_m: float
     _coefficients: np.ndarray
+    # Derivatives with respect to omega, on the same mesh.
+    _impedance_slope: complex
+    _coefficients_slope: np.ndarray
 
     @property
     def source_impedance_normalized(self) -> complex:
         """Source impedance divided by rho*c/area."""
         return self.source_impedance_pa_s_m3 * self.source_area_m2 / (RHO0 * C0)
+
+    def beside(self, frequency_hz: float) -> RoundSolution:
+        """This solution continued to a frequency very close by, to first order.
+
+        Two solutions of their own have different meshes, whose errors would swamp a small difference.
+        """
+        step = 2 * np.pi * (frequency_hz - self.frequency_hz)
+        return replace(
+            self,
+            frequency_hz=frequency_hz,
+            source_impedance_pa_s_m3=self.source_impedance_pa_s_m3 + step * self._impedance_slope,
+            _coefficients=self._coefficients + step * self._coefficients_slope,
+        )
 
     def pressure_rms_pa(self, z_m, r_m) -> np.ndarray:
         """Complex pressure at points outside the sphere that just encloses the body."""
@@ -190,15 +206,23 @@ def solve_round_body(
     space = ng.H1(mesh, order=order, complex=True)
     u, v = space.TnT()
     a = ng.BilinearForm(weight * (ng.grad(u) * ng.grad(v) - k * k * u * v) * ng.dx, symmetric=True)
+    mass = ng.BilinearForm(weight * u * v * ng.dx, symmetric=True)
     load = ng.LinearForm(-1j * k * RHO0 * C0 * ng.x * v * ng.ds("source"))
     with ng.TaskManager():
         a.Assemble()
+        mass.Assemble()
         load.Assemble()
-        field = ng.GridFunction(space)
-        field.vec.data = a.mat.Inverse(space.FreeDofs(), inverse="sparsecholesky") * load.vec
+        inverse = a.mat.Inverse(space.FreeDofs(), inverse="sparsecholesky")
+        field, slope = ng.GridFunction(space), ng.GridFunction(space)
+        field.vec.data = inverse * load.vec
+        # The k-derivative of a(k) field = load(k). The load is proportional to k; mesh and
+        # absorbing layer stay as they are.
+        right = load.vec.CreateVector()
+        right.data = float(1 / k) * load.vec + float(2 * k) * (mass.mat * field.vec)
+        slope.vec.data = inverse * right
 
     area = 2 * np.pi * ng.Integrate(ng.x * ng.ds("source"), mesh)
-    mean = 2 * np.pi * ng.Integrate(field * ng.x * ng.ds("source"), mesh) / area
+    mean, mean_slope = (2 * np.pi * ng.Integrate(g * ng.x * ng.ds("source"), mesh) / area for g in (field, slope))
 
     # Project the field on a sphere close to the body on Legendre polynomials.
     radius = min(1.1 * extent, inner * (1 - 1e-6))
@@ -206,12 +230,15 @@ def solve_round_body(
     x, w = np.polynomial.legendre.leggauss(2 * modes)
     if body.baffled:
         x, w = x[x > 0], 2 * w[x > 0]
-    values = np.array([field(mesh(radius * np.sqrt(1 - c * c), radius * c)) for c in x])
-    coefficients = np.array(
-        [
-            0.0 if body.baffled and n % 2 else (n + 0.5) * np.sum(w * values * eval_legendre(n, x))
-            for n in range(modes)
-        ]
+    places = [mesh(radius * np.sqrt(1 - c * c), radius * c) for c in x]
+    coefficients, coefficients_slope = (
+        np.array(
+            [
+                0.0 if body.baffled and n % 2 else (n + 0.5) * np.sum(w * values * eval_legendre(n, x))
+                for n in range(modes)
+            ]
+        )
+        for values in (np.array([g(place) for place in places]) for g in (field, slope))
     )
     return RoundSolution(
         frequency_hz=float(frequency_hz),
@@ -221,6 +248,8 @@ def solve_round_body(
         _centre_z_m=centre,
         _radius_m=float(radius),
         _coefficients=np.conj(coefficients) * velocity_rms_m_s,
+        _impedance_slope=complex(np.conj(mean_slope)) / area / C0,
+        _coefficients_slope=np.conj(coefficients_slope) * velocity_rms_m_s / C0,
     )
 
 

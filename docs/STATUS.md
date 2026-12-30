@@ -52,8 +52,11 @@
   the exact formula, 50 Hz to 6 kHz, radiator (100 m) and round horn (1 m): 0.02 degrees, 0.003 dB.
   `write_bundle(..., phase_reference_distance_m=1)` takes the flight over one distance off all SPL phases
   and their group delays; `summary.json` states it, RMS, and each source's distance, angle and space.
-  With 1 m, POC3 against AKABAK: median 0.1 degrees below 1 kHz, 0.2 up to 5 kHz, group delay 0.02 ms.
+  With 1 m, POC3 against AKABAK: median 0.1 degrees below 1 kHz, 0.2 up to 5 kHz.
   Hornresp below 200 Hz, polarity reversed: 0.4 degrees on average (POC2), 0.8 (POC3).
+- Group delay is the derivative at each frequency by itself, whatever the spacing: closed box, reflex box and line within
+  1e-6 ms of the closed form, a cap on a sphere 0.0005 ms (to 30 kHz). At an exact zero: `nan` and a warning. Integrated
+  over the steps of AKABAK's POC3 export: its phase steps, median 0.007 degrees off below 200 Hz, 0.15 to 1 kHz.
 - Round horn outlines from CSV (z, r) or from the section of a round STL (`os_lem.outlines`), in
   Python. STL files written by Netgen: throat impedance within 1 % and directivity within 0.1 dB of
   the true cone at 1 and 8 kHz; the ST260W within 0.25 % and 0.04 dB, 500 Hz to 16 kHz.
@@ -62,8 +65,7 @@
   field solver (flanged): |R| and end correction within 8 %, as the paper states. SPL on the axis of an
   `unflanged_piston` in 4pi (its default): within 0.25 dB of the exact gain up to ka = 2, 0.5 dB and 1.1 degrees of
   the field solver.
-- 400 random networks (ducts, lines, loops), 10 Hz to 20 kHz: electrical power equals losses plus radiated power, and
-  turning every line around keeps the impedance, within 1e-11. By hand, no test.
+- 400 random networks, 10 Hz to 20 kHz: power balance, and lines turned around, within 1e-11. By hand, no test.
 - A radiator's SPL comes from the flow through it, so chambers and ducts on the driver's front node count; its area need not
   be Sd. Piston behind 0.5 l, up to ka = 1: within 0.005 dB of the closed form, 0.05 dB of a zero-length round horn.
 - First comparison with a measured horn: the ST260W, free-standing, 260 mm, on a Celestion
@@ -102,9 +104,6 @@
   last digit of the published constants moves that limit by 5 %, another printed form by 30 %.
 - `write_bundle` writes nothing if a value is bad, but a disk error half way leaves files behind.
   `ResponseData` does not know its unit: the caller picks `pressure_rms_pa` or `impedance_ohm`.
-- Group delay is wrong without any sign if the phase, without the flight over the shortest distance,
-  turns more than 180 degrees between two frequencies, and meaningless at a pressure null. Even a silent
-  source can cause it: 2.5 m closer, 7 ms off with 1 kHz steps, right with 10 Hz steps.
 - OS-SE with n <= 1 and s > 0, or with k = 0, does not keep the stated throat angle.
 - The STL roundness check allows 1 % of the widest radius, whatever the frequency.
 - Excursion and cone velocity are 180 degrees from AKABAK's in phase (POC3, whole band): the
@@ -129,6 +128,7 @@
   25.1 mm of acoustic mass length, we get 24.8, his plot 21.5. His definition is not stated; open.
 
 ## Decisions
+- 2026-12-30 Group delay no longer comes from neighbouring frequencies: coarse sweeps move. Horn fields take a fifth longer.
 - 2026-12-30 `segments` left out means chosen, no longer 8 (64 for shapes): such models move. `conical_line.yaml` now
   leaves it out: its mouth moved by up to 3.2 dB (1.9 kHz), its total SPL by 0.1.
 - 2026-12-30 An open pipe end in 4pi gets its exact on-axis pressure. It was a point source's: 2.9 dB low at ka = 1

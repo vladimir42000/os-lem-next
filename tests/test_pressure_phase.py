@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import yaml
+from scipy.special import j1, struve
 
 from os_lem import read_response, run_simulation, write_bundle
 from os_lem.constants import C0, RHO0
@@ -35,6 +36,10 @@ def _spl(id_, target, distance, **more):
 
 def _sum(id_, **distances):
     return {"id": id_, "type": "spl_sum", "terms": [{"target": t, "distance": d} for t, d in distances.items()]}
+
+
+def _delay(id_, target):
+    return {"id": id_, "type": "group_delay", "target": target}
 
 
 def _wrapped_deg(difference):
@@ -85,8 +90,60 @@ def test_moving_the_microphone_is_a_pure_delay(target):
     ratio = result.pressure_rms_pa("far") / result.pressure_rms_pa("near")
     np.testing.assert_allclose(ratio, near / far * np.exp(-2j * np.pi * f / C0 * (far - near)), rtol=1e-4)
     np.testing.assert_allclose(result.series["gd_far"] - result.series["gd_near"], (far - near) / C0, atol=1e-8)
-    # The piston itself adds little: less than a tenth of a millisecond.
-    assert np.all(np.abs(result.series["gd_near"] - near / C0) < 1e-4)
+    # The driver of _run on two baffled pistons of the same size, as a closed-form circuit.
+    def exact(w):
+        k, sd = w / C0, 15e-4
+        x = 2 * k * PISTON_RADIUS
+        load = RHO0 * C0 / PISTON["area"] * (1 - 2 * j1(x) / x + 2j * struve(1, x) / x) / 2
+        rear = RHO0 * C0**2 / (1j * w * 1e-3)
+        mechanical = 0.5 + 1j * w * 1e-3 + 1 / (1j * w * 5e-5) + sd**2 * (load + rear)
+        velocity = 8 / ((6 + 1j * w * 1e-4) * mechanical + 64)
+        return velocity * load / (load * 2) * (1 - np.exp(-1j * k * (np.hypot(near, PISTON_RADIUS) - near)))
+
+    w, step = 2 * np.pi * f, 1e-5
+    expected = near / C0 - np.angle(exact(w * (1 + step)) / exact(w * (1 - step))) / (2 * step * w)
+    np.testing.assert_allclose(result.series["gd_near"], expected, atol=2e-7)
+
+
+@pytest.mark.parametrize("target", ["a", "h"])
+def test_a_silent_source_does_not_change_the_group_delay(target):
+    """2.5 m nearer, it once changed the delay by 7 ms with these steps."""
+    f = np.arange(1000.0, 6001, 1000)
+    result = _run(f, [PISTON, HORN, SILENT], _spl("alone", target, 3.0), _delay("gd_alone", "alone"),
+                  _sum("both", **{target: 3.0, "silent": 0.5}), _delay("gd_both", "both"))
+    np.testing.assert_allclose(result.series["gd_both"], result.series["gd_alone"], atol=1e-9)
+
+
+@pytest.mark.parametrize("frequencies", [np.arange(1000.0, 6001, 1000), np.arange(1000.0, 1021, 1), np.array([1000.0])],
+                         ids=["coarse", "dense", "single"])
+def test_group_delay_of_two_paths(frequencies):
+    """One source over r1 and r2: X = S (e1 + e2), e = exp(-jwt) / r. The paths add
+    Re((t1 e1 + t2 e2) / (e1 + e2)) to the source's own delay."""
+    result = _run(frequencies, [PISTON], _spl("one", "a", 1.0), _sum("near", a=1.0),
+                  {"id": "both", "type": "spl_sum",
+                   "terms": [{"target": "a", "distance": 1.0}, {"target": "a", "distance": 4.0}]},
+                  _delay("gd_one", "one"), _delay("gd_both", "both"))
+    t = np.array([1.0, 4.0]) / C0
+    e = np.exp(-2j * np.pi * frequencies[:, None] * t) / [1.0, 4.0]
+    paths = np.real(np.sum(t * e, axis=1) / np.sum(e, axis=1))
+    np.testing.assert_allclose(result.series["gd_both"] - result.series["gd_one"], paths - 1 / C0, atol=1e-9)
+
+
+def test_no_group_delay_where_the_pressure_is_zero(tmp_path):
+    """1 m into 2pi and 2 m into pi have equal levels, so they cancel where 1 m is half a wave. Beside
+    the zeros the delay is the mean of the two, 1.5 m, plus the source's own."""
+    f = C0 / 2 * np.array([0.5, 1, 1.001, 2.2, 3])
+    result = _run(f, [PISTON], _spl("one", "a", 1.0), _delay("gd_one", "one"), _delay("gd", "dips"),
+                  {"id": "dips", "type": "spl_sum",
+                   "terms": [{"target": "a", "distance": 1.0, "radiation_space": "2pi"},
+                             {"target": "a", "distance": 2.0, "radiation_space": "pi"}]})
+    null = np.array([False, True, False, False, True])
+    np.testing.assert_array_equal(np.isnan(result.series["gd"]), null)
+    np.testing.assert_allclose((result.series["gd"] - result.series["gd_one"])[~null], 0.5 / C0, atol=1e-8)
+    assert any(w.startswith("gd: no group delay") and "171.6, 514.8 Hz" in w for w in result.warnings)
+    write_bundle(result, tmp_path, phase_reference_distance_m=1)
+    written = np.loadtxt(tmp_path / "gd.csv", delimiter=",", skiprows=1)[:, 1]
+    np.testing.assert_allclose(written, result.series["gd"] - 1 / C0, rtol=1e-12)
 
 
 def test_a_bundle_takes_one_distance_off_all_its_pressures_and_says_so(tmp_path):
