@@ -7,13 +7,16 @@
   free-air load 8/3 rho a^3 taken off once; `Mmd` is used as given. Input impedance includes `series_resistance_ohm`. Hornresp's Mmd and fs agree within 0.05 %.
 - Driver measured in a baffle: add `Mmd` and `Rms`. Made-up 15 inch: Bl within 0.2 %; without them mass 24 %, Rms 41 % high.
 - Each value takes only units of its own quantity (g, mm/N, N/A, N s/m, kHz, ...), must be finite and in range,
-  in both driver models, elements and observations. Unknown
-  fields are refused, except in `meta` and `output`. `summary.json` states the driver values used, version and commit.
+  in both driver models, elements and observations. Unknown fields are refused, except in `meta` and `output`.
+  `summary.json` states the driver values and segments used, version and commit.
 - Closed box in absolute values, 5 Hz to 5 kHz: impedance, excursion and complex SPL equal the exact circuit
   within 1e-9. Resonance (68.5 Hz) and total Q (0.765) follow Small's formulas within 0.02 % and 0.4 %.
 - 1D lines at, and 1e-15 to 0.3 beside, 1 to 65 half waves, with 1, 2, 8 and 64 segments and five
   loads: impedance, end values and profiles within 1e-9 of the closed form. The condition number is
   the same at a half wave as beside it. 1000 Np of loss is no problem either.
+- The number of segments of a 1D line is chosen for the frequencies solved; a given one that is too coarse gets a warning. Open
+  cones, exponential horns and a stuffed cone against the exact solution of Webster's equation, to 20 kHz: throat reflection
+  within 0.002, mouth flow 0.1 dB. A `duct` above k*L = 0.5 gets a warning; a port as `waveguide_1d` equals the closed form.
 - Experimental stuffing (Miki model): a uniform stuffed line agrees with the closed form. Refused
   where the material would give out power, checked on its own equations at every frequency solved.
 - Horn shapes (`os_lem.profiles`): hyperbolic (Salmon), Le Cleac'h, OS-SE, R-OSSE, in YAML `profile: {shape: ...}`
@@ -24,11 +27,10 @@
     six published horns: within 2 % (the two smallest, given in whole mm: 4 %). Mouth size
     against Le Cleac'h's own figures and radius rule: within 4 %.
   - OS-SE: reduces to the oblate spheroid; throat angle and termination follow the formula.
-- Checked against AKABAK and Hornresp on two cabinets (POC2, POC3) and an exact cone.
-  POC3 mean differences: impedance within 0.01 ohm from 200 Hz up (0.04 below), peak excursion
-  0.003 mm, SPL 0.1 dB below 1 kHz, against AKABAK. Largest: 0.06 ohm and 0.31 dB (200 Hz to
-  1 kHz), 0.49 ohm beside the 92 Hz peak, 0.034 mm of 1.52. Impedance peaks: within 0.41 % of AKABAK's
-  frequencies on both; Hornresp's within 0.14 % (POC2) and 1.0 % (POC3). The auditor's own
+- Checked against AKABAK and Hornresp on two cabinets (POC2, POC3) and an exact cone. POC3 mean differences: impedance
+  within 0.01 ohm from 200 Hz up (0.04 below), peak excursion 0.003 mm, SPL 0.1 dB below 1 kHz, against AKABAK.
+  Largest: 0.06 ohm and 0.31 dB (200 Hz to 1 kHz), 0.49 ohm beside the 92 Hz peak, 0.034 mm of 1.52. Impedance peaks:
+  within 0.41 % of AKABAK's frequencies on both; Hornresp's within 0.14 % (POC2) and 1.0 % (POC3). The auditor's own
   transfer-matrix model agrees with ours to 2e-11 dB.
 - Round horns and radiators (`os_lem.round_horn`, NGSolve): free-standing or in an infinite baffle, 20 Hz to 30 kHz,
   impedance and polar response. 200 frequencies take 23 s, then 2 s from memory. Checked against a vibrating cap on a sphere, a baffled piston and power balance.
@@ -40,11 +42,11 @@
     without chamber: SPL within 0.04 dB, impedance and velocity within 0.002 dB;
   - our 1D cone up to ka = 1 at the mouth: SPL within 0.12 dB on average;
   - electrical power equals losses plus far-field power within 0.5 % of the radiated power.
-- Files (`os_lem.files`): reads FRD, ZMA and REW or AKABAK text exports (tab, space, comma or
-  semicolon; decimal point or comma). Refuses what does not fit one format throughout; of 60,000
-  random files none was misread. `pressure_rms_pa` converts dB SPL, `impedance_ohm` ohms. Written
-  FRD and ZMA read back exactly. `write_bundle(result, folder)`: SPL as FRD, input impedance as
-  ZMA, the rest as CSV (RMS), and `summary.json` with the model. `result.pressure_rms_pa(id)`: complex.
+- Files (`os_lem.files`): reads FRD, ZMA and REW or AKABAK text exports (tab, space, comma or semicolon; decimal point
+  or comma). Refuses what does not fit one format throughout; of 60,000 random files none was misread.
+  `pressure_rms_pa` converts dB SPL, `impedance_ohm` ohms. Written FRD and ZMA read back exactly.
+  `write_bundle(result, folder)`: SPL as FRD, input impedance as ZMA, the rest as CSV (RMS), and `summary.json` with
+  the model. `result.pressure_rms_pa(id)`: complex.
 - One phase for every pressure: radiators and round horns hold the whole time of flight, so exported
   curves add up to `spl_sum` within 1e-9, and a silent source changes nothing. Baffled piston against
   the exact formula, 50 Hz to 6 kHz, radiator (100 m) and round horn (1 m): 0.02 degrees, 0.003 dB.
@@ -55,16 +57,15 @@
 - Round horn outlines from CSV (z, r) or from the section of a round STL (`os_lem.outlines`), in
   Python. STL files written by Netgen: throat impedance within 1 % and directivity within 0.1 dB of
   the true cone at 1 and 8 kHz; the ST260W within 0.25 % and 0.04 dB, 500 Hz to 16 kHz.
-- Pipe-end radiators `flanged_piston` and `unflanged_piston` (Silva et al. 2009). Resistance
-  tends to (ka)^2/2 and (ka)^2/4 and is positive up to ka = 30. Checked up to ka = 2 against
-  Levine-Schwinger (unflanged, exact) and our field solver (flanged): |R| and end correction within 8 %, as
-  the paper states. SPL on the axis of an `unflanged_piston` in 4pi (its default): within 0.25 dB of the exact
-  gain up to ka = 2, 0.5 dB and 1.1 degrees of the field solver.
-- 400 random networks (ducts, lines, loops), 10 Hz to 20 kHz: electrical power equals losses plus radiated
-  power, and turning every line around keeps the impedance, within 1e-11. By hand, no test.
-- A radiator's SPL comes from the flow through it, so chambers and ducts on the driver's front
-  node count, and its area need not be Sd. Piston behind a 0.5 l chamber, up to ka = 1:
-  within 0.005 dB of the closed form and 0.05 dB of a zero-length round horn.
+- Pipe-end radiators `flanged_piston` and `unflanged_piston` (Silva et al. 2009). Resistance tends to (ka)^2/2 and
+  (ka)^2/4 and is positive up to ka = 30. Checked up to ka = 2 against Levine-Schwinger (unflanged, exact) and our
+  field solver (flanged): |R| and end correction within 8 %, as the paper states. SPL on the axis of an
+  `unflanged_piston` in 4pi (its default): within 0.25 dB of the exact gain up to ka = 2, 0.5 dB and 1.1 degrees of
+  the field solver.
+- 400 random networks (ducts, lines, loops), 10 Hz to 20 kHz: electrical power equals losses plus radiated power, and
+  turning every line around keeps the impedance, within 1e-11. By hand, no test.
+- A radiator's SPL comes from the flow through it, so chambers and ducts on the driver's front node count; its area need not
+  be Sd. Piston behind 0.5 l, up to ka = 1: within 0.005 dB of the closed form, 0.05 dB of a zero-length round horn.
 - First comparison with a measured horn: the ST260W, free-standing, 260 mm, on a Celestion
   CDX1-1731 (mtg-designs.com, 1 m, 4.5 ms gate, read from pictures to about 0.1 dB). Level
   relative to on-axis, nothing fitted, 500 Hz to 14 kHz, `examples/measured_horn.py`:
@@ -92,14 +93,13 @@
 - A bare number is in SI: `Mmd: 15` is 15 kg, without a warning in `em_explicit`.
 - `radiation_space` scales the pressure only, not the load. Radiators have no mutual impedance (port near a cone).
 - SPL is on each radiator's own axis. An `unflanged_piston` in 2pi (`conical_line`, `vented_box`) counts as a point source.
-- `duct` is a lumped mass without end corrections, for k*L well below 1; else use `waveguide_1d`. No warning:
-  the port of `vented_box.yaml` is 0.7 dB low at 200 Hz, 5 at 500, 22 at 950 (total SPL within 0.1 dB, but 0.5 at 860).
-- 1D flares are steps of constant area, 8 unless given (64 for shapes), without a warning if too few: a cone of 25 to
-  260 mm in 0.5 m is 4 to 28 % off in throat impedance with 8, 0.4 % with 64. POC2 and POC3 total SPL: 0.1 dB.
+- `duct` is a lumped mass without end corrections: the port of `vented_box.yaml` is 0.7 dB low at 200 Hz, 22 at 950
+  (total SPL within 0.1 dB, but 0.5 at 860). Volumes are lumped too, without a warning.
+- SPL above 5 kHz differs from AKABAK by 3.1 dB on average (POC2) and 2.3 (POC3). Both models give their own, coarse
+  segments, with the warning. Chosen ones: POC3 1.9 dB, but 0.0095 instead of 0.0077 ohm from 200 Hz to 1 kHz.
 - Stuffing outside 0.01 <= f/resistivity <= 1 is extrapolated, with a warning. Absorbing power does
   not make it right. It is refused below about 0.0008 (4 Hz at 5000 Pa s/m2, 40 Hz at 50,000); the
-  last digit of the published constants moves that limit by 5 %, another printed form by 30 %. A line
-  profile's frequency gives this warning for its own line only.
+  last digit of the published constants moves that limit by 5 %, another printed form by 30 %.
 - `write_bundle` writes nothing if a value is bad, but a disk error half way leaves files behind.
   `ResponseData` does not know its unit: the caller picks `pressure_rms_pa` or `impedance_ohm`.
 - Group delay is wrong without any sign if the phase, without the flight over the shortest distance,
@@ -113,7 +113,6 @@
 - STL outlines need a closed, round, single body with a wall and a flat rear face around the
   throat, the horn axis through the origin. Flange holes on the cut are refused. Behind the driver
   the outline is closed by our own shape (5 mm deep). Not tried on a CAD program's export.
-- On-axis SPL differs from AKABAK by 2-3 dB on average above 5 kHz.
 - 1D waveguides assume plane waves: use the round-horn solver for a horn wide against the wavelength.
 - The round-horn solver has a flat piston at the throat, rigid walls and lossless air. Chambers are
   lumped: no cavity modes or phase plug, so real compression drivers will depart from it high up.
@@ -125,12 +124,13 @@
   by hand. The R-OSSE sample size agrees; OS-SE has no published size to check.
 - A horn whose wall turns back in z has no 1D model, except Le Cleac'h (area on the wavefronts).
 - Compared with a measurement: only one horn's directivity, relative to on-axis. No absolute SPL, impedance, excursion or bass system.
-- Our throat impedance of the ST260 differs from the designer's plot: at low frequency our reactance
-  is about 15 % higher, and resistance reaches rho*c/S at 3.0 instead of 3.9 kHz. A hand calculation
-  with curved wavefronts gives 25.1 mm of acoustic mass length, we get 24.8, his plot 21.5.
-  His definition is not stated; open.
+- Our throat impedance of the ST260 differs from the designer's plot: at low frequency our reactance is about 15 %
+  higher, and resistance reaches rho*c/S at 3.0 instead of 3.9 kHz. A hand calculation with curved wavefronts gives
+  25.1 mm of acoustic mass length, we get 24.8, his plot 21.5. His definition is not stated; open.
 
 ## Decisions
+- 2026-12-30 `segments` left out means chosen, no longer 8 (64 for shapes): such models move. `conical_line.yaml` now
+  leaves it out: its mouth moved by up to 3.2 dB (1.9 kHz), its total SPL by 0.1.
 - 2026-12-30 An open pipe end in 4pi gets its exact on-axis pressure. It was a point source's: 2.9 dB low at ka = 1
   (550 Hz for 320 cm2), 5.3 at ka = 2. No example, POC2 or POC3 curve moves: none uses it.
 - 2026-12-30 The profile `tractrix` is `stretched_tractrix`; the old name is refused. Results identical to the bit.

@@ -35,7 +35,6 @@ elements:
     area_start: 120 cm2
     area_end: 320 cm2
     profile: conical
-    segments: 16
     loss: 0.18
 
   - id: mouth_rad

@@ -125,6 +125,8 @@ def assemble_system(model: NormalizedModel) -> AssembledSystem:
         )
 
     for waveguide in model.waveguides:
+        if waveguide.segments is None:
+            raise ValueError(f"waveguide_1d {waveguide.id!r} has no number of segments: set it, or use run_simulation")
         branch_elements.append(
             AssembledElement(
                 id=waveguide.id,

@@ -156,7 +156,6 @@ def _normalize_shaped_waveguide(raw: dict[str, Any]) -> dict[str, Any]:
     if table is None:
         raise ValidationError(f"{context}: the wall turns back, so there is no 1D model; use round_horn")
     return {
-        "segments": 64,
         **raw,
         "length": table[-1][0],
         "area_start": math.pi * table[0][1] ** 2,
@@ -255,7 +254,7 @@ def _normalize_element(raw: dict[str, Any]):
         length_m = read_value(f"{context}.length", raw["length"], "length", above=0.0)
         area_start_m2 = read_value(f"{context}.area_start", raw["area_start"], "area", above=0.0)
         area_end_m2 = read_value(f"{context}.area_end", raw["area_end"], "area", above=0.0)
-        segments = _whole_number(f"{context}.segments", raw.get("segments", 8), 1)
+        segments = _whole_number(f"{context}.segments", raw["segments"], 1) if "segments" in raw else None
         loss = raw.get("loss")
         if loss is not None:
             loss = read_value(f"{context}.loss", loss, "attenuation", at_least=0.0)
