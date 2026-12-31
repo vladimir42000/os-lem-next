@@ -10,21 +10,23 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 5 (4g, 4f, 5 first version, 6, validation collection): the review is due. Last review: 2026-12-30, of PR 11 to 15.
-Version tag `v0.1.0`: due now that 4f is merged; the next review starts with 4g, 4f, the studio, the optimiser
-and the validation collection.
+Tasks merged since the last review: 0. Last review: 2026-12-30, of PR 17 to 21. It proposes the version tag `v0.1.0` on
+its own merge commit; the next review starts from that tag.
+
+**7a. Compare 3D engines, the script.** [Opus, high effort] Three cases: cap on a sphere, baffled piston, round horn against
+our own solver; engines bempp-cl and NGSolve BEM, and BEAT Engine if it can be called from outside. One command prints error,
+unknowns, memory, time and what it took to install, and skips an engine that is missing. Done when: it runs in a cloud
+session without a GPU, up to about 4 kHz for the round horn, works out the size at 30 kHz from that, and says what the
+GPU run must show.
 
 **5. Studio, second step.** [Sonnet, medium effort] What Vladimir misses after trying the first version
 (`python -m os_lem.studio`). Likely: open a saved `model.yaml`, keep an earlier result for comparison, the 1D networks.
 *Blocked until Vladimir has tried it for ten minutes.* A button for the optimiser (`os_lem.optimize`; its `progress`
 can stop it) once he has said what "good" means: band, coverage, and which of the four terms counts most.
 
-**7. Choose the 3D engine.** [Opus, high effort] Same three cases (cap on a sphere, baffled piston, round
-horn against our own solver) on bempp-cl, NGSolve BEM and BEAT Engine. Compare error,
-memory, time and installation. *Needs Vladimir: run one script on the GPU workstation,
-then decide.*
+**7b. Choose the 3D engine.** [Opus, high effort] *Needs Vladimir: run the script of 7a on the GPU workstation, then decide.*
 
-**8. 3D horns with symmetry.** [Opus, high effort] Quarter and half models with the chosen engine.
+**8. 3D horns with symmetry.** *After 7b.* [Opus, high effort] Quarter and half models with the chosen engine.
 Done when: matches the round solver on a round horn, and ausolveris
 `rectangular_horn.py` on a rectangular one.
 
@@ -62,8 +64,10 @@ Compare absolute level, phase and impedance, not only the shape of the polar cur
   resonances masked, output combined with path length 0, and `File > Export > All Chart Data` in the Acoustical Power window.
 - Air: Hornresp 344 m/s and 1.205 kg/m3. AKABAK 2.1 its own setting (343.3 and 1.1871 on Vladimir's computer), whatever a
   script says: `File > Preferences > Physical system constants`. Give a model the air of the program it is compared with.
-- AKABAK's exported phase holds no time of flight. Where it jumps from -180 to +180 degrees the printed
-  value may be interpolated across the jump: single points up to 175 degrees off, level right.
+- AKABAK's exported phase holds no time of flight. An export interpolates: straight lines over log frequency between the
+  steps the diagram was solved at (POC2: 300, impedance 200; POC3: 600), across phase jumps too. Do the same to our curve
+  before comparing (`tests/test_akabak.py`), or set far more steps before exporting. *From Vladimir, when convenient:
+  do these diagrams in AKABAK say 200, 300 and 600? Blocks nothing.*
 - Hornresp's Mmd is the bare moving mass. AKABAK's `Def_Driver` takes fs instead, air included. Hornresp
   converts with 8/3 rho a^3: its convention, no evidence of how a manufacturer measured.
 - AKABAK Free cannot save results. The amateur licence is free, by email, bound to one PC.

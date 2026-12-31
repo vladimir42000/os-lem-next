@@ -120,6 +120,15 @@ def test_one_frequency_alone_does_not_hide_steps_that_reflect_in_phase(half_wave
     assert np.abs(throat_reflection(ours, cone) - throat_reflection(z, cone))[0] < 2e-3
 
 
+@pytest.mark.parametrize("name", CONES)
+def test_any_frequency_alone_gets_enough_segments(name):
+    """Without other frequencies beside it, nothing but the first guess keeps the steps from reflecting in phase."""
+    cone, f = CONES[name], np.geomspace(1000, 30000, 60)
+    ours = [(r.series["p"] / r.series["q"])[0] for r in (run_line([x], cone) for x in f)]
+    z, _ = exact_line(f, cone)
+    assert np.max(np.abs(throat_reflection(np.array(ours), cone) - throat_reflection(z, cone))) < 2e-3
+
+
 def test_low_frequencies_alone_still_get_the_right_acoustic_mass():
     """At 5 Hz the line reflects as it should with any number of segments, but 8 miss its mass by 9 %."""
     cone = CONES["wide horn"]
@@ -155,6 +164,13 @@ def test_too_few_segments_are_reported_with_their_error():
     needed = int(warning.rsplit(" ", 1)[1].rstrip("."))
     assert run_line(SWEEP, cone, segments=needed).warnings == ()
     assert run_line(SWEEP[SWEEP < 0.9 * first], cone, segments=36).warnings == ()
+
+
+def test_a_line_that_no_number_of_segments_resolves_is_reported():
+    """0.1 mm opening to 1 m: the radius doubles within the first two of 16384 steps."""
+    result = run_line([100.0], (1.0, 1e-4, 1.0))
+    assert result.model.waveguides[0].segments == 16384
+    assert result.warnings == ("line: even 16384 segments are too coarse for this area change and these frequencies.",)
 
 
 def test_a_line_profile_counts_with_its_own_frequency():
