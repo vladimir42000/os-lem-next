@@ -94,6 +94,9 @@
 - Against the designer's own ABEC result for the ST260 (at-horns.eu, picture; our outline from his
   STEP file): far-field directivity within 0.5 dB RMS on each contour from -3 to -24 dB, 0 to 100
   degrees, 420 Hz to 18 kHz; worst 1.6 dB at 18 kHz. By hand, no test: his geometry is not ours to copy.
+- 3D engines compared, `python tools/compare_3d_engines.py` (15 minutes): bempp-cl, BEAT Engine and NGSolve's BEM against the
+  exact cap on a sphere, also at a resonance inside it, and our round solver on a disc and a 300 mm horn. Flat elements, 6 per
+  wavelength: 1 to 4 %, 0.5 dB at worst, to 16 kHz. Curved ones (NGSolve): 0.3 %, to 8 kHz. No GPU run yet. Task 7b in `PLAN.md`.
 
 ## Known limits
 - Fs, Q and Mms are taken as measured in free air without a baffle. Measured in a large baffle, the air is
@@ -137,13 +140,10 @@
 - 2026-12-30 Group delay no longer comes from neighbouring frequencies: coarse sweeps move. Horn fields take a fifth longer.
 - 2026-12-30 `segments` left out means chosen, no longer 8 (64 for shapes): such models move. `conical_line.yaml` now
   leaves it out: its mouth moved by up to 3.2 dB (1.9 kHz), its total SPL by 0.1.
-- 2026-12-30 An open pipe end in 4pi gets its exact on-axis pressure. It was a point source's: 2.9 dB low at ka = 1
-  (550 Hz for 320 cm2), 5.3 at ka = 2. No example, POC2 or POC3 curve moves: none uses it.
+- 2026-12-30 An open pipe end in 4pi gets its exact on-axis pressure. It was a point source's: 2.9 dB low at ka = 1.
 - 2026-12-30 The key `Mms` is refused in both driver models: it was bare, then with air. Old files: `Mmd`.
   Air is taken off since then; `ts_classic` examples moved by up to 1.1 dB, 0.5 on average, the others not.
 - 2026-12-29 An export keeps the time of flight unless told otherwise. Radiator FRDs written before lack it.
-- 2026-12-29 `mouth_directivity_only` is refused: it put the piston factor for 90 degrees on the axis.
 - 2026-12-28 Restart from os-lem `322dae6`; the old repositories stay as archive. `conical` means linear radius (os-lem: linear area since April 2026, 1.46 dB off in POC3's bass).
-- 2026-12-28 `lecleach`, `hyperbolic` and `parabolic` removed: wrong formulas, surrogate references.
 - 2026-12-29 Round horns: high-order FEM, absorbing layer (NGSolve, LGPL). Ausolveris' FEM: still 0.2 dB off at 25 kHz.
 - 2026-12-29 mtg-designs.com's "ATH ST260" is the ST260W, we find (not confirmed): 0.5 dB RMS off, the ST260 2.3.
