@@ -125,6 +125,8 @@ def test_checks_of_driver_values_use_the_given_air():
     raw = {**DRIVER, "Fs": fs, "Qms": qms, "Sd": sd, "Vas": 3 * RHO0 * C0**2 * sd**2 / (w**2 * mass)}
     baffled = {**raw, "Mmd": mass - 6 * free_air_load_kg(sd), "Rms": w * mass / qms - radiated}
     assert normalize_driver(baffled, air)[1] == []
+    [warning] = normalize_driver({**baffled, "Rms": 0.93 * baffled["Rms"]}, air)[1]
+    assert "Rms is used" in warning
 
     mixed = {**raw, "Mms_with_air": mass, "Cms": 1 / (w**2 * mass), "Rms": w * mass / qms, "Bl": np.sqrt(w * mass * 6 / 0.4)}
     assert "consistent" in normalize_driver(mixed, air)[1][0]

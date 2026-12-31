@@ -65,6 +65,17 @@ def test_group_delay_needs_an_increasing_frequency_axis(frequencies):
         run_simulation(model, frequencies)
 
 
+@pytest.mark.parametrize("target, error", [("along", NotImplementedError), ("gd", ValueError)])
+def test_group_delay_of_what_has_none_is_refused(target, error):
+    along = {"id": "along", "type": "line_profile", "target": "l", "quantity": "pressure", "points": 3, "frequency": 100}
+    model = _model([{"id": "z", "type": "input_impedance", "target": "d"}, {"id": "gd", "type": "group_delay", "target": "z"},
+                    along, {"id": "bad", "type": "group_delay", "target": target}])
+    model["elements"].append({"id": "l", "type": "waveguide_1d", "node_a": "rear", "node_b": "end", "length": 0.3,
+                              "area_start": 1e-3, "area_end": 1e-3, "profile": "conical"})
+    with pytest.raises(error, match="group_delay"):
+        run_simulation(model, [100.0, 200.0])
+
+
 @pytest.mark.parametrize("line", ["20,5 68,25 1.5", "20,5 68.25 1", "20,5\t68,25\t1.5"])
 def test_mixed_decimal_marks_are_refused(tmp_path, line):
     path = tmp_path / "a.frd"

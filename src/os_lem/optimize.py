@@ -213,7 +213,8 @@ def optimize_round_horn(
     ``max_depth_m`` and ``max_diameter_m`` limit the whole body, back included. An evaluation is
     one design at all frequencies of the goal. ``progress(designs solved, best score so far)`` is
     called after each one; if it returns True the search ends with the best design so far.
-    The same input and seed give the same result.
+    The same input and seed give the same search, but for rounding: the field solver's threads add up in
+    another order each time (1e-15), which can move the last steps a little.
     """
     names = tuple(bounds)
     low, high = (np.array([bounds[n][i] for n in names], dtype=float) for i in (0, 1))

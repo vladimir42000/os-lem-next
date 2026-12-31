@@ -40,7 +40,7 @@ def horn(profile=CONE, **extra):
 
 
 def baffled_piston_closed_form(f, a, front_volume):
-    """Impedance, cone velocity and on-axis SPL at 1 m: a chamber feeding a piston of radius a."""
+    """Impedance, cone velocity and complex pressure at 1 m on the axis: a chamber feeding a piston of radius a."""
     s, k, area = 2j * np.pi * f, 2 * np.pi * f / C0, np.pi * a**2
     x = 2 * k * a
     load = RHO0 * C0 / area * (1 - 2 * j1(x) / x + 2j * struve(1, x) / x)
@@ -51,7 +51,11 @@ def baffled_piston_closed_form(f, a, front_volume):
     velocity = VOLTAGE / z * BL / mechanical
     mouth_velocity = velocity * SD * front / load / area
     axis = RHO0 * C0 * mouth_velocity * (np.exp(-1j * k) - np.exp(-1j * k * np.hypot(1, a)))
-    return z, velocity, 20 * np.log10(np.abs(axis) / P_REF)
+    return z, velocity, axis
+
+
+def level_db(pressure):
+    return 20 * np.log10(np.abs(pressure) / P_REF)
 
 
 def test_flat_piston_matches_closed_form_circuit_and_field():
@@ -59,10 +63,10 @@ def test_flat_piston_matches_closed_form_circuit_and_field():
     a = 0.03
     f = np.array([20, 100, 300, 1000, 3000, 10000, 30000.0])
     r = run_simulation(model(horn([[0, a]])), f)
-    z, velocity, spl = baffled_piston_closed_form(f, a, FRONT)
+    z, velocity, pressure = baffled_piston_closed_form(f, a, FRONT)
     np.testing.assert_allclose(r.series["z"], z, rtol=1e-3)
     np.testing.assert_allclose(r.series["v"], velocity, rtol=3e-3)
-    np.testing.assert_allclose(r.series["spl"], spl, atol=0.05)
+    np.testing.assert_allclose(r.series["spl"], level_db(pressure), atol=0.05)
 
 
 def test_radiator_behind_a_chamber_matches_a_horn_of_zero_length():
@@ -73,7 +77,7 @@ def test_radiator_behind_a_chamber_matches_a_horn_of_zero_length():
     end = {"id": "end", "type": "radiator", "node": "front", "model": "infinite_baffle_piston", "area": np.pi * a**2}
     lumped = run_simulation(model(chamber, end, spl_target="end"), f)
     field = run_simulation(model(chamber, horn([[0, a]])), f)
-    np.testing.assert_allclose(lumped.series["spl"], baffled_piston_closed_form(f, a, FRONT + large)[2], atol=0.005)
+    np.testing.assert_allclose(lumped.series["spl"], level_db(baffled_piston_closed_form(f, a, FRONT + large)[2]), atol=0.005)
     np.testing.assert_allclose(lumped.series["spl"], field.series["spl"], atol=0.05)
 
 
@@ -143,6 +147,8 @@ def test_observations_agree_with_each_other():
     r = run_simulation(m, f)
     np.testing.assert_allclose(r.series["off"], r.polar_spl_db("horn", [0, 40])[:, 1])
     np.testing.assert_allclose(r.series["sum"], r.series["spl"])
+    for name in ("spl", "off", "sum"):  # the pressure behind a level, also where the distance is left out
+        np.testing.assert_allclose(level_db(r.pressure_rms_pa(name)), r.series[name], atol=1e-9)
     # Volume flow is conserved in the front chamber.
     chamber = 2j * np.pi * f * FRONT / (RHO0 * C0**2) * r.series["p"]
     np.testing.assert_allclose(r.series["q"] + chamber, SD * r.series["v"])
