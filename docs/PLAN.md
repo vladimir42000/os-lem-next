@@ -10,21 +10,36 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 0. Last review: 2026-12-30, of PR 17 to 21. It proposes the version tag `v0.1.0` on
+Tasks merged since the last review: 1 (7a). Last review: 2026-12-30, of PR 17 to 21. It proposes the version tag `v0.1.0` on
 its own merge commit; the next review starts from that tag.
-
-**7a. Compare 3D engines, the script.** [Opus, high effort] Three cases: cap on a sphere, baffled piston, round horn against
-our own solver; engines bempp-cl and NGSolve BEM, and BEAT Engine if it can be called from outside. One command prints error,
-unknowns, memory, time and what it took to install, and skips an engine that is missing. Done when: it runs in a cloud
-session without a GPU, up to about 4 kHz for the round horn, works out the size at 30 kHz from that, and says what the
-GPU run must show.
 
 **5. Studio, second step.** [Sonnet, medium effort] What Vladimir misses after trying the first version
 (`python -m os_lem.studio`). Likely: open a saved `model.yaml`, keep an earlier result for comparison, the 1D networks.
 *Blocked until Vladimir has tried it for ten minutes.* A button for the optimiser (`os_lem.optimize`; its `progress`
 can stop it) once he has said what "good" means: band, coverage, and which of the four terms counts most.
 
-**7b. Choose the 3D engine.** [Opus, high effort] *Needs Vladimir: run the script of 7a on the GPU workstation, then decide.*
+**7b. Choose the 3D engine.** [Opus, high effort] *Needs Vladimir: run this on the GPU workstation, send the output, then decide.*
+
+    pip install bempp-cl numba pyopencl "git+https://github.com/JWSound/BEAT_Engine@d140ef6"
+    python -m beat_engine instantiate --backend cuda          # after installing Julia 1.12 from julialang.org
+    python tools/compare_3d_engines.py --gpu --up-to 30000 --limit-minutes 60
+
+Found without a GPU, two processor threads, 300 mm horn, error of the pressure at 1 m and of the throat impedance:
+
+| engine | elements | 4 kHz | time | 8 kHz | time | 30 kHz, forecast |
+|---|---|---|---|---|---|---|
+| bempp-cl | 6 flat per wavelength | 2.4 %, 0.6 % | 61 s | - | - | 53 GB matrix, 38 h |
+| BEAT Engine, whole | the same | 2.4 %, 0.6 % | 1.2 s | 1.9 %, 0.2 % | 13 s | 53 GB matrix, 2.7 h |
+| BEAT Engine, quarter | the same | 2.4 %, 0.6 % | 0.3 s | 1.9 %, 0.2 % | 2.4 s | 3.4 GB matrix, 9 min |
+| NGSolve BEM, whole | 2 curved, cubic | 0.2 %, 0.1 % | 2 min | 0.3 %, 0.1 % | 4 min | 7.5 GB in all, 1 h |
+
+- bempp-cl and BEAT are the same method and agree to three digits. BEAT is 50 times faster and has symmetry: bempp-cl can go.
+- BEAT at 16 kHz (quarter): 3.9 %, 0.5 dB, 35 s. That is the mesh, not single precision: 8 per wavelength gives 2.3 %.
+- BEAT needs 5.5 times its matrix in memory on the processor. On the card that would be 19 GB at 30 kHz: *the* open question.
+- NGSolve needs no new dependency and no symmetry, but its solver takes 145 steps; a better preconditioner was not tried.
+- None has an infinite baffle that a horn opens into: a baffled horn needs our own coupling at the mouth.
+- BEAT is young (0.15), GPL-3, needs Julia (1.1 GB, 6 minutes to set up), and is not `beat-engine` on PyPI, a music program.
+- Tendency: BEAT for symmetric horns, NGSolve as the independent check and for whole bodies, if the card has room.
 
 **8. 3D horns with symmetry.** *After 7b.* [Opus, high effort] Quarter and half models with the chosen engine.
 Done when: matches the round solver on a round horn, and ausolveris
@@ -73,12 +88,12 @@ Compare absolute level, phase and impedance, not only the shape of the polar cur
 - AKABAK Free cannot save results. The amateur licence is free, by email, bound to one PC.
 
 **3D size at 30 kHz** (300 mm horn, 6 elements per wavelength, single precision)
-- Full model: about 190,000 triangles, 73 GB as a dense matrix. Quarter model: about 5 GB.
-- Workstation: 8 cores, 64 GB RAM, NVIDIA GPU with 8 GB. Dense on the GPU this allows
-  30 kHz with quarter symmetry (tight) and about 16 kHz without symmetry.
+- Counted on the horn of task 7b: 164,000 triangles, 53 GB as a dense matrix. Quarter model: 3.4 GB.
+- Workstation: 8 cores, 64 GB RAM, NVIDIA GPU with 8 GB. By the matrix alone this allows 30 kHz with quarter
+  symmetry and about 16 kHz without; the working space may take more than half of it (7b).
 
 **Existing tools** (surveyed December 2026)
-- Boundary Lab / BEAT Engine: coupled BEM-FEM-LEM desktop tool, GPL, solver in Julia.
+- Boundary Lab: coupled BEM-FEM-LEM desktop tool, GPL. Its solver BEAT Engine is a package of its own, called from Python.
 - NGSolve has built-in BEM since August 2025; bempp-cl is the older Python BEM library.
 
 **Horn shapes**
