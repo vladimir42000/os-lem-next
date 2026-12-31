@@ -126,6 +126,7 @@ def test_le_cleach_length_matches_published_horns(throat_mm, cutoff, t, length_m
 def test_le_cleach_mouth_size_matches_le_cleachs_own_figures():
     # Same post: 1.20 m at his "180 degrees" (included angle), 1.6 m fully rolled back.
     _, at_90 = _wall(profiles.le_cleach(0.01778, 120, 0.707, 90))
+    assert profiles.le_cleach(0.01778, 120, 0.707) == profiles.le_cleach(0.01778, 120, 0.707, 90)
     _, at_180 = _wall(profiles.le_cleach(0.01778, 120, 0.707, 180))
     assert 2 * at_90.max() == pytest.approx(1.20, rel=0.02)
     assert 2 * at_180.max() == pytest.approx(1.6, rel=0.04)

@@ -276,6 +276,19 @@ def test_an_announced_but_empty_phase_column_is_refused(tmp_path):
             read_response(path)
 
 
+def test_a_second_bundle_replaces_the_first(tmp_path):
+    model = load_model(POC3 / "model.yaml")
+    (tmp_path / "notes.txt").write_text("mine")
+    write_bundle(run_simulation(model, [100.0, 200.0]), tmp_path)
+    first = {p.name for p in tmp_path.iterdir()}
+    result = run_simulation(model, [300.0, 400.0, 500.0])
+    written = write_bundle(result, tmp_path)
+    assert {p.name for p in tmp_path.iterdir()} == first == {p.name for p in written} | {"notes.txt"}
+    np.testing.assert_array_equal(read_response(tmp_path / "zin.zma").frequency_hz, [300, 400, 500])
+    assert json.loads((tmp_path / "summary.json").read_text())["frequencies_hz"] == [300, 400, 500]
+    assert (tmp_path / "notes.txt").read_text() == "mine"
+
+
 @pytest.mark.parametrize("fails", ["writing", "moving"])
 def test_a_disk_error_leaves_the_folder_as_it_was(tmp_path, monkeypatch, fails):
     result = run_simulation(load_model(POC3 / "model.yaml"), [100.0, 200.0])
@@ -305,6 +318,9 @@ def test_a_repeated_key_is_refused(tmp_path):
     path = tmp_path / "a.yaml"
     path.write_text("driver:\n  Re: 6\n  Le: 1\n  Re: 8\n")
     with pytest.raises(SchemaError, match="'Re' is given twice, in lines 2 and 4"):
+        load_model(path)
+    path.write_text("# nothing\n")
+    with pytest.raises(SchemaError, match="must be a mapping"):
         load_model(path)
     with pytest.raises(SchemaError, match="twice"):
         load_yaml('elements: [{id: a, "id": b}]')

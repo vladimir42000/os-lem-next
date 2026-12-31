@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 import numpy as np
 import pytest
 import yaml
-from test_driven_round_horn import baffled_piston_closed_form
+from test_driven_round_horn import baffled_piston_closed_form, level_db
 from test_driven_round_horn import BL, CMS, FRONT, LE, MMD, RE, REAR, RMS, SD, VOLTAGE
 from test_outlines import OUTSIDE, PROFILE, WALL, _netgen_stl
 
@@ -74,17 +74,28 @@ def test_curves_equal_the_closed_form_of_a_baffled_piston(ask):
     result = last["result"]
     f = np.array(result["frequency_hz"])
     np.testing.assert_allclose(f, np.geomspace(50, 20000, 9))
-    z, velocity, spl = baffled_piston_closed_form(f, RADIUS, FRONT)
+    z, velocity, pressure = baffled_piston_closed_form(f, RADIUS, FRONT)
     np.testing.assert_allclose(result["impedance_ohm"], np.abs(z), rtol=1e-3)
     np.testing.assert_allclose(result["impedance_phase_deg"], np.angle(z, deg=True), atol=0.1)
     peak_mm = np.sqrt(2) * np.abs(velocity) / (2 * np.pi * f) * 1e3
     np.testing.assert_allclose(result["excursion_peak_mm"], peak_mm, rtol=3e-3)
-    np.testing.assert_allclose(result["spl_db"]["0"], spl, atol=0.05)
+    np.testing.assert_allclose(result["spl_db"]["0"], level_db(pressure), atol=0.05)
     polar = np.array(result["polar"]["spl_db"])
     assert result["polar"]["angle_deg"] == list(range(0, 91, 2))  # nothing behind the baffle
     np.testing.assert_allclose(polar[:, [0, 15, 30]].T, list(result["spl_db"].values()), atol=1e-9)
-    # Between 0.1 and 1 m the delay left is the driver's own, not the 2.9 ms of flight.
-    assert abs(result["group_delay_ms"][-1]) < 0.05 < 1e3 / C0
+    # The delay left is the driver's own, without the 2.9 ms of flight.
+    below, above = (baffled_piston_closed_form(f * (1 + step), RADIUS, FRONT)[2] for step in (-1e-5, 1e-5))
+    delay_ms = -np.angle(above / below) / (2 * np.pi * f * 2e-5) * 1e3 - 1e3 / C0
+    np.testing.assert_allclose(result["group_delay_ms"], delay_ms, atol=2e-4, rtol=2e-3)
+    assert np.max(np.abs(delay_ms)) > 0.5
+
+
+def test_a_free_standing_horn_is_shown_all_around(ask):
+    request = _request(count=2, from_hz=500, to_hz=1000)
+    request["elements"][-1] = {"id": "horn", "type": "round_horn", "node": "front", "profile": [[0, 0.0127], [0.12, 0.06]],
+                               "outside": {"thickness": "5 mm"}}
+    polar = _simulate(ask, request)[-1]["result"]["polar"]
+    assert polar["angle_deg"] == list(range(0, 181, 2)) and np.shape(polar["spl_db"]) == (2, 91)
 
 
 def test_saved_files_hold_the_same_result(ask):
@@ -93,7 +104,7 @@ def test_saved_files_hold_the_same_result(ask):
     assert status == 200
     archive = zipfile.ZipFile(io.BytesIO(content))
     texts = {name: archive.read(name).decode() for name in archive.namelist()}
-    spl = baffled_piston_closed_form(f, RADIUS, FRONT)[2]
+    spl = level_db(baffled_piston_closed_form(f, RADIUS, FRONT)[2])
     np.testing.assert_allclose(np.loadtxt(io.StringIO(texts["spl_0deg.frd"]), comments="*")[:, 1], spl, atol=0.05)
     polar = np.loadtxt(io.StringIO(texts["polar.csv"]), delimiter=",", skiprows=1)
     np.testing.assert_allclose(polar[:, 1], spl, atol=0.05)
@@ -114,6 +125,9 @@ def test_a_bad_input_is_named_before_the_long_part(ask):
     request["driver"]["Bl"] = "0 T m"
     assert "Bl" in _simulate(ask, request)[0]["error"]
     assert "30000" in _simulate(ask, _request(to_hz=40000))[0]["error"]
+    for count in (1, 2.5, 1001):
+        assert "whole number from 2 to 1000" in _simulate(ask, _request(count=count))[0]["error"]
+    assert "exactly one round_horn" in _simulate(ask, _request(elements=request["elements"][:2]))[0]["error"]
     assert ask("/api/simulate", b"{")[0] == 400
     lip = {"id": "horn", "type": "round_horn", "node": "front", "profile": [[0, 0.01], [0.05, 0.05], [0.04, 0.06]]}
     status, content = ask("/api/outline", {"horn": lip})

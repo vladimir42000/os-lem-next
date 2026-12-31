@@ -220,8 +220,8 @@ def _settle_segments(line: Waveguide1DElement, solved_hz: np.ndarray, air: Air) 
     if not np.any(wrong):
         return []
     return [
-        f"{line.id}: segments: {line.segments} is too coarse from {solved_hz[wrong][0]:.0f} Hz up; the waves the line "
-        f"reflects and passes on are off by up to {100 * np.max(error):.2g} % of the wave sent in. "
+        f"{line.id}: segments: {line.segments} is too coarse from {solved_hz[wrong][0]:.0f} Hz up; the line's acoustic mass "
+        f"or compliance, or the waves it reflects and passes on, are off by up to {100 * np.max(error):.2g} %. "
         f"Leave 'segments' out, or give {needed}."
     ]
 

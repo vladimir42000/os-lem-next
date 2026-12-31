@@ -36,6 +36,7 @@
   Its export draws straight lines between 200, 300 or 600 steps, which cuts off the tips of peaks and dips. The files do not
   say so: we found the numbers by trying, one more or less does not fit. Worst average of any band: SPL 0.004 dB below 200 Hz,
   0.09 above, 0.011 ohm, 0.0004 mm, phase 0.8 degrees (POC3). Largest: 0.45 dB, 0.06 ohm, 0.0013 mm, 4.1 degrees.
+- Any network: electrical power equals losses plus radiated power, and turned lines change nothing: 1e-9, 20 random networks.
 - Studio, `python -m os_lem.studio`: a page in the browser, on this computer only, no new dependency. Choose, draw or
   load (STL, CSV) a round horn, enter driver and chambers; shows SPL, impedance, excursion, group delay, polar map and
   warnings; overlays a measured curve; saves a bundle with polar map and model file. 100 frequencies to 20 kHz: 15 s on
@@ -133,7 +134,6 @@
 - 2026-12-30 Vladimir: validation cases before the next feature. The default air, the older tests and their limits stay.
 - 2026-12-30 The optimiser keeps the search of os-lem-opt `feat/studio-bounded-geometry` (differential evolution, then Powell),
   no threads. Its score, box SPL and excursion, was not moved. Equal weights until Vladimir says what "good" means.
-- 2026-12-30 The studio is new, with Python's own web server and one page. The old one's code was not kept.
 - 2026-12-30 Group delay no longer comes from neighbouring frequencies: coarse sweeps move. Horn fields take a fifth longer.
 - 2026-12-30 `segments` left out means chosen, no longer 8 (64 for shapes): such models move. `conical_line.yaml` now
   leaves it out: its mouth moved by up to 3.2 dB (1.9 kHz), its total SPL by 0.1.

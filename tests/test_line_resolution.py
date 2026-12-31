@@ -10,6 +10,7 @@ from scipy.special import j1, struve
 
 from os_lem import run_simulation
 from os_lem.constants import C0, RHO0
+from os_lem.elements.waveguide_1d import _line_scattering, segment_error
 from test_stuffing import miki
 
 DRIVER = {"id": "d", "model": "em_explicit", "Re": 6, "Le": 1e-4, "Bl": 8, "Mmd": 1e-2, "Cms": 5e-4,
@@ -137,14 +138,28 @@ def test_low_frequencies_alone_still_get_the_right_acoustic_mass():
         for r in (run_line([5.0], cone), run_line([5.0], cone, segments=8))
     ]
     assert ratio[0] < 2e-3 < 0.05 < ratio[1]
+    [warning] = run_line([5.0], cone, segments=8).warnings
+    assert "too coarse from 5 Hz up; the line's acoustic mass" in warning and "off by up to 9.3 %" in warning
+
+
+def test_the_waves_that_decide_the_number_equal_a_chain_of_pipes():
+    """Reflected at either end and passed through, with loss, from the transfer matrices of the pipes."""
+    areas = np.array([3.0, 2.0, 5.0, 4.0, 9.0, 7.0])  # the first and last are what the line is connected to
+    travel = np.array([0.1 + 2j, 0.7 + 11j])
+    chain, z1, z2 = np.array([np.eye(2)] * 2, dtype=complex), 1 / areas[0], 1 / areas[-1]
+    for area in areas[1:-1]:
+        c, s = np.cosh(travel / 4), np.sinh(travel / 4)
+        chain = chain @ np.moveaxis(np.array([[c, s / area], [s * area, c]]), -1, 0)
+    (a, b), (c, d) = np.moveaxis(chain, 0, -1)
+    total = a * z2 + b + c * z1 * z2 + d * z1
+    exact = [a * z2 + b - c * z1 * z2 - d * z1, -a * z2 + b - c * z1 * z2 + d * z1, 2 * np.sqrt(z1 * z2)]
+    np.testing.assert_allclose(_line_scattering(travel, areas), [x / total for x in exact], rtol=1e-12)
 
 
 def test_too_few_segments_are_reported_with_their_error():
     cone = CONES["bass horn"]
     matched = RHO0 * C0 / (np.pi * cone[2] ** 2)
     exact = throat_reflection(exact_line(SWEEP, cone, load=matched)[0], cone)
-    from os_lem.elements.waveguide_1d import segment_error
-
     s1, s2 = np.pi * cone[1] ** 2, np.pi * cone[2] ** 2
     travel = 2j * np.pi * SWEEP / C0 * cone[0]
     stated = segment_error(travel, cone[0], s1, s2, "conical", 36, 1024)

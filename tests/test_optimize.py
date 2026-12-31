@@ -220,8 +220,33 @@ def test_search_refuses(fake_field):
         optimize_round_horn(cone, BOUNDS, {**START, "length_m": 0.5}, goal)
     with pytest.raises(ValueError, match="start exceeds"):
         search(max_depth_m=0.04)
+    with pytest.raises(ValueError, match="within the bounds"):
+        optimize_round_horn(cone, BOUNDS, {**START, "length_m": 0.005}, goal)
     with pytest.raises(ValueError, match="too short"):
         optimize_round_horn(cone, BOUNDS, {**START, "length_m": 0.015}, goal)
+    for bad in ((0.2, 0.01), (0.05, 0.05), (0.01, float("inf")), (float("nan"), 0.2)):
+        with pytest.raises(ValueError, match="low < high"):
+            optimize_round_horn(cone, {**BOUNDS, "length_m": bad}, START, goal)
+    for option, value in (("global_evaluations", 7), ("local_evaluations", 0), ("local_starts", -1),
+                          ("max_depth_m", 0.0), ("max_diameter_m", -1.0)):
+        with pytest.raises(ValueError, match=option):
+            search(**{option: value})
+
+
+def test_terms_refuse_curves_that_do_not_fit():
+    goal = RoundHornGoal(500, 8000)
+    f = goal.frequencies_hz()
+    level, impedance = np.zeros((len(f), 6)), np.ones(len(f))
+    hole = level.copy()
+    hole[3, 2] = np.nan
+    with pytest.raises(ValueError, match="frequencies x angles_deg"):
+        goal.terms_db(f, level[:, :5], impedance)
+    with pytest.raises(ValueError, match="frequencies x angles_deg"):
+        goal.terms_db(f, level, impedance[:-1])
+    with pytest.raises(ValueError, match="finite"):
+        goal.terms_db(f, hole, impedance)
+    with pytest.raises(ValueError, match="evenly"):
+        goal.terms_db(np.linspace(500, 8000, len(f)), level, impedance)
 
 
 def test_no_field_behind_a_baffle():

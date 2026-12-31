@@ -79,6 +79,16 @@ def test_impedance_slope_of_a_baffled_piston():
         assert abs(slope - exact) < 0.015 * abs(exact)
 
 
+def test_field_and_its_slope_follow_the_velocity():
+    body = RoundBody(((0.0, 0.0), (0.0, 0.05)), baffled=True)
+    unit, other = (solve_round_body(body, 2000.0, velocity) for velocity in (1.0, 3j))
+    for at in (2000.0, 2001.0):
+        expected = 3j * unit.beside(at).pressure_rms_pa(1.0, 0.2)
+        np.testing.assert_allclose(other.beside(at).pressure_rms_pa(1.0, 0.2), expected, rtol=1e-9)
+        # Not bit by bit: the solver's threads add up in another order each time.
+        assert other.beside(at).source_impedance_pa_s_m3 == pytest.approx(unit.beside(at).source_impedance_pa_s_m3, rel=1e-9)
+
+
 def test_invalid_outlines_are_rejected():
     for points, baffled in (
         (((0, 0.01), (0, 0.02)), True),
