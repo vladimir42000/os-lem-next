@@ -4,6 +4,7 @@ from .api import run_simulation, SimulationResult, LineProfileResult
 from .constants import RHO0, C0, Z0, P_REF, DEFAULT_DRIVE_V_RMS
 from .files import ResponseData, read_response, write_bundle, write_frd, write_zma
 from .outlines import read_outline_csv, read_outline_stl
+from .surfaces import SourcePlane, SurfaceMesh, read_surface
 from .model import (
     Driver,
     VolumeElement,
@@ -25,6 +26,9 @@ __all__ = [
     "write_zma",
     "read_outline_csv",
     "read_outline_stl",
+    "read_surface",
+    "SourcePlane",
+    "SurfaceMesh",
     "RHO0",
     "C0",
     "Z0",

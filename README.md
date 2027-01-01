@@ -44,6 +44,15 @@ Curves go out as FRD and ZMA with `write_bundle(result, "folder")`; `read_respon
 REW text exports. Their phase holds the time of flight, so they may be added; AKABAK leaves it out, so
 compare with `phase_reference_distance_m=1` for a microphone at 1 m. `read_outline_stl` and `read_outline_csv` give a round horn's outline from a file.
 
+A 3D body from CAD becomes a closed triangle mesh for the coming 3D solver (no model uses it yet). Draw the solid
+with the throat plugged, and name the plane of the diaphragm:
+
+```python
+from os_lem import SourcePlane, read_surface
+
+mesh = read_surface("horn.step", element_m=0.004, source=SourcePlane("z", at_m=0.0, half_width_m=0.013))
+```
+
 A driver's `Mms_with_air` is the data sheet's Mms, with the air it moves in free air; `Mmd` is the bare mass, as in
 Hornresp. Plain `Mms` is refused. `ts_classic` (Fs, Qes, Qms, Vas) assumes values measured without a baffle; for
 values from a baffle add `Mmd` and `Rms`. Values take units (`Mmd: 15.2 g`, `Cms: 0.62 mm/N`); bare numbers are SI.

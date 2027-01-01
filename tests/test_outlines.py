@@ -1,5 +1,7 @@
 """Round horn outlines from CSV and STL. The STL files come from Netgen, not from our code."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -116,3 +118,11 @@ def test_stl_that_cannot_be_used_is_refused(cone_stl, tmp_path):
     junk.write_text("not a mesh")
     with pytest.raises(ValueError, match="not an STL"):
         read_outline_stl(junk, unit="mm")
+
+
+def test_stl_from_freecad():
+    """A CAD program's own export (see test_surfaces.py): 10 to 30 mm radius, 80 mm long, wall 3 mm."""
+    path = Path(__file__).parent / "reference" / "freecad" / "printable-wall.stl"
+    profile, outside = read_outline_stl(path, unit="mm")
+    np.testing.assert_allclose(profile, [(0, 0.010), (0.080, 0.030)], atol=5e-5)
+    assert max(r for _, r in outside) == pytest.approx(0.045, abs=5e-5)  # the flange
