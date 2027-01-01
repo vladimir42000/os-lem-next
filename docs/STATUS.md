@@ -101,7 +101,13 @@
   exact cap on a sphere, also at a resonance inside it, and our round solver on a disc and a 300 mm horn. Flat elements, 6 per
   wavelength: 1 to 4 %, 0.5 dB at worst, to 16 kHz. Curved ones (NGSolve): 0.3 %, to 8 kHz. No GPU run yet. Task 7b in `PLAN.md`.
 
+- Tutorial, `python examples/tutorial.py`, run by the tests: closed box resonance 68.4 Hz (Small 68.5), vented tuning
+  35.9 Hz (Helmholtz 36.0), with the inner port end added 33.9 (34.1), a horn's polar table.
+- The README's install steps, run on a stock Ubuntu 24.04 (Python 3.12.3): tutorial, studio page and 684 tests pass.
+  NGSolve needs `libopenblas0` and `libquadmath0` there.
+
 ## Known limits
+- Installation tried on Ubuntu 24.04 on x86-64 only, with the branch copied in, so not the `git clone` line.
 - Fs, Q and Mms are taken as measured in free air without a baffle. Measured in a large baffle, the air is
   twice that, and Qms holds radiation loss too (peak 22 % low in a made-up case): give `Mmd` and `Rms` then. A bare number is SI: `Mmd: 15` is 15 kg, unwarned in `em_explicit`.
 - `radiation_space` scales the pressure only, not the load. Radiators have no mutual impedance (port near a cone).

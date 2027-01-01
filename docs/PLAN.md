@@ -10,7 +10,7 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 2 (7a, 10). Last review: 2026-12-30, of PR 17 to 21. It proposes the version tag `v0.1.0` on
+Tasks merged since the last review: 3 (7a, 10, 13 first part). Last review: 2026-12-30, of PR 17 to 21. It proposes the version tag `v0.1.0` on
 its own merge commit; the next review starts from that tag.
 
 **5. Studio, second step.** [Sonnet, medium effort] What Vladimir misses after trying the first version
@@ -54,7 +54,8 @@ one `unit_solution(frequency)` that gives the source impedance and the field.
 Compare absolute level, phase and impedance, not only the shape of the polar curves.
 *Blocked until Vladimir is home.* Protocol below.
 
-**13. Version 1.0.** [Sonnet, medium effort] Tutorial, worked examples, installation on a clean Ubuntu.
+**13. Version 1.0.** [Sonnet, medium effort] *After 9; Vladimir says what 1.0 must hold.* Add a 3D example to
+`examples/tutorial.py`, repeat the README's install steps on a clean Ubuntu, set the version number.
 
 ## Interfaces between modules
 
