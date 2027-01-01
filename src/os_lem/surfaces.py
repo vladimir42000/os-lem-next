@@ -105,7 +105,9 @@ def read_surface(path: str | Path, *, element_m: float, source: SourcePlane, uni
         import netgen.occ
         import netgen.stl
     except ImportError as exc:
-        raise ImportError('read_surface needs Netgen: pip install "os-lem[fem]"') from exc
+        raise ImportError(
+            f'read_surface needs Netgen: pip install "os-lem[fem]"; on Ubuntu also: sudo apt install libopenblas0 libquadmath0 ({exc})'
+        ) from exc
 
     level = netgen.meshing.SetMessageImportance(0)
     try:

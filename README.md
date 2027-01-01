@@ -3,6 +3,27 @@
 Open-source loudspeaker and horn simulation in Python. This is the restart of
 [os-lem](https://github.com/vladimir42000/os-lem).
 
+## Install (Ubuntu 24.04)
+
+```
+sudo apt update
+sudo apt install -y git python3-venv libopenblas0 libquadmath0
+git clone https://github.com/vladimir42000/os-lem-next
+cd os-lem-next
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e ".[fem]"
+python examples/tutorial.py
+```
+
+`[fem]` adds NGSolve, which round horns and the studio need; leave it out for boxes and lines only.
+In a new terminal, run `. .venv/bin/activate` in the folder again.
+
+## Use
+
+[examples/tutorial.py](examples/tutorial.py) is the tutorial: a closed box, a vented box, curves
+out and a horn, with comments. The shortest program, run in this folder:
+
 ```python
 import numpy as np, yaml
 from os_lem import run_simulation
@@ -60,5 +81,5 @@ values from a baffle add `Mmd` and `Rms`. Values take units (`Mmd: 15.2 g`, `Cms
 The air is 343.2 m/s and 1.2041 kg/m3. A model may state its own, or only one of the two:
 `air: {sound_speed: 344 m/s, density: 1.205 kg/m3}` is what Hornresp uses.
 
-Install with `pip install -e ".[dev]"` and test with `python -m pytest`.
+To run the tests: `pip install -e ".[dev]"`, then `python -m pytest`.
 See [docs/STATUS.md](docs/STATUS.md) for what works and what comes next.

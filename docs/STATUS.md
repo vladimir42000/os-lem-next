@@ -1,5 +1,4 @@
 # Status
-
 ## Works
 - General LEM and 1D waveguide networks: volumes, ducts, waveguides, radiators, one driver.
 - Profiles: conical, exponential, stretched_tractrix (stretched to the given length; the closed form within 1e-9).
@@ -101,6 +100,8 @@
   exact cap on a sphere, also at a resonance inside it, and our round solver on a disc and a 300 mm horn. Flat elements, 6 per
   wavelength: 1 to 4 %, 0.5 dB at worst, to 16 kHz. Curved ones (NGSolve): 0.3 %, to 8 kHz. No GPU run yet. Task 7b in `PLAN.md`.
 
+- `python examples/tutorial.py` (tested): box resonance 68.4 Hz (Small 68.5), vented 35.9 (Helmholtz 36.0), 33.9 (34.1).
+- README's install, stock Ubuntu 24.04 x86-64, branch copied in: studio page, 684 tests pass; needs `libopenblas0`, `libquadmath0`.
 ## Known limits
 - Fs, Q and Mms are taken as measured in free air without a baffle. Measured in a large baffle, the air is
   twice that, and Qms holds radiation loss too (peak 22 % low in a made-up case): give `Mmd` and `Rms` then. A bare number is SI: `Mmd: 15` is 15 kg, unwarned in `em_explicit`.
@@ -135,7 +136,6 @@
 - Our throat impedance of the ST260 differs from the designer's plot: at low frequency our reactance is about 15 %
   higher, and resistance reaches rho*c/S at 3.0 instead of 3.9 kHz. A hand calculation with curved wavefronts gives
   25.1 mm of acoustic mass length, we get 24.8, his plot 21.5. His definition is not stated; open.
-
 ## Decisions
 - 2026-12-30 Vladimir: validation cases before the next feature. The default air, the older tests and their limits stay.
 - 2026-12-30 The optimiser keeps the search of os-lem-opt `feat/studio-bounded-geometry` (differential evolution, then Powell),

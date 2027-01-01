@@ -151,7 +151,9 @@ def solve_round_body(
         import ngsolve as ng
         from netgen.geom2d import SplineGeometry
     except ImportError as exc:
-        raise ImportError('solve_round_body needs NGSolve: pip install "os-lem[fem]"') from exc
+        raise ImportError(
+            f'solve_round_body needs NGSolve: pip install "os-lem[fem]"; on Ubuntu also: sudo apt install libopenblas0 libquadmath0 ({exc})'
+        ) from exc
 
     if not np.isfinite(frequency_hz) or frequency_hz <= 0:
         raise ValueError("frequency_hz must be > 0")

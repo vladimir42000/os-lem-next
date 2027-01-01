@@ -45,6 +45,10 @@ observations:
     type: input_impedance
     target: drv1
 
+  - id: excursion
+    type: cone_displacement
+    target: drv1
+
   - id: spl_driver
     type: spl
     target: front_rad
