@@ -10,7 +10,7 @@ Each task is one session, one branch and one pull request. If a task turns out
 bigger, deliver a working part and split the rest here. The brackets name the suggested
 model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 1 (7a). Last review: 2026-12-30, of PR 17 to 21. It proposes the version tag `v0.1.0` on
+Tasks merged since the last review: 2 (7a, 10). Last review: 2026-12-30, of PR 17 to 21. It proposes the version tag `v0.1.0` on
 its own merge commit; the next review starts from that tag.
 
 **5. Studio, second step.** [Sonnet, medium effort] What Vladimir misses after trying the first version
@@ -43,12 +43,10 @@ Found without a GPU, two processor threads, 300 mm horn, error of the pressure a
 
 **8. 3D horns with symmetry.** *After 7b.* [Opus, high effort] Quarter and half models with the chosen engine.
 Done when: matches the round solver on a round horn, and ausolveris
-`rectangular_horn.py` on a rectangular one.
+`rectangular_horn.py` on a rectangular one. `read_surface` gives whole bodies: halves and quarters still need cutting.
 
 **9. Couple 3D to the driver network.** [Opus, high effort] Same interface as `RoundHornElement` in `model.py`:
 one `unit_solution(frequency)` that gives the source impedance and the field.
-
-**10. 3D geometry from FreeCAD, STEP and STL.** [Sonnet, medium effort] Reuse ausolveris `cad_mesh.py`.
 
 **11. Asymmetric shapes to 30 kHz.** [Opus, high effort] Compressed or fast BEM; see the memory figures below.
 
@@ -60,7 +58,7 @@ Compare absolute level, phase and impedance, not only the shape of the polar cur
 
 ## Interfaces between modules
 
-- Geometry gives an outline: (z, r) points in metres, or a surface mesh in 3D.
+- Geometry gives an outline: (z, r) points in metres, or a surface mesh in 3D (`SurfaceMesh`).
 - A field solver gives, per frequency, the source impedance (Pa s/m3) and the pressure
   field for a unit source velocity.
 - The LEM network gives the actual source velocity. Nothing else crosses over.
@@ -102,10 +100,10 @@ Compare absolute level, phase and impedance, not only the shape of the polar cur
 - The ST260 (at-horns.eu) is an OS-SE with a roll-back, 260 x 83 mm, STEP and STL only, CC BY-NC-SA:
   link it, do not copy it here. Its designer calls the R-OSSE sample an approximation of it.
   The ST260W (260 x 52 mm) is a different, wider horn with published R-OSSE values.
-- `read_outline_stl` has only seen Netgen's files. Any STL saved from FreeCAD or another CAD program
-  would test it. *From Vladimir, when convenient; blocks nothing.* The same for a REW text export.
-- NGSolve reads STEP: `netgen.occ.OCCGeometry(path).shape` times a half-plane face gives the wall
-  outline in a few lines (useful for task 10).
+- *From Vladimir, when convenient; blocks nothing:* a STEP file saved by FreeCAD (a horn with its throat
+  plugged) to try `read_surface` on, and a REW text export for the file reader.
+- NGSolve reads STEP: `netgen.occ.OCCGeometry(path).shape` times a half-plane face would give a round
+  horn's outline in a few lines.
 - The ABEC project ST260-ABEC_project.zip would show how the designer defines throat impedance,
   the one place where we differ from him. *From Vladimir, when convenient; blocks nothing.*
 
