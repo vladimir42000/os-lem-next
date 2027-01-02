@@ -90,6 +90,7 @@ class RoundSolution:
     # Derivatives with respect to omega, on the same mesh.
     _impedance_slope: complex
     _coefficients_slope: np.ndarray
+    _baffled: bool = False
 
     @property
     def source_impedance_normalized(self) -> complex:
@@ -114,6 +115,9 @@ class RoundSolution:
         z = np.asarray(z_m, dtype=float) - self._centre_z_m
         r = np.asarray(r_m, dtype=float)
         distance = np.hypot(z, r)
+        # The series holds only the half in front of the baffle; behind it, it would mirror the front.
+        if self._baffled and np.any(z < -1e-9 * distance):
+            raise ValueError("a horn in an infinite baffle has no field behind it (z < 0)")
         if np.any(distance < self._radius_m * (1 - 1e-9)):
             raise ValueError(f"points must be at least {self._radius_m:.3f} m from z = {self._centre_z_m:.3f} m")
         k = 2 * np.pi * self.frequency_hz / self.air.sound_speed_m_per_s
@@ -252,6 +256,7 @@ def solve_round_body(
         source_area_m2=float(area),
         unknowns=int(space.ndof),
         air=air,
+        _baffled=body.baffled,
         _centre_z_m=centre,
         _radius_m=float(radius),
         _coefficients=np.conj(coefficients) * velocity_rms_m_s,

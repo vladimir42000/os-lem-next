@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 
 from .errors import ValidationError
 from .model import NormalizedModel
@@ -32,6 +32,16 @@ def _connected_components(graph: dict[str, set[str]]) -> list[set[str]]:
 def validate_topology(model: NormalizedModel) -> None:
     if model.driver.node_front == model.driver.node_rear:
         raise ValidationError("driver.node_front and driver.node_rear must not be the same node")
+
+    loaded = {e.node for e in model.volumes + model.radiators + model.round_horns}
+    loaded |= {node for e in model.ducts + model.waveguides for node in (e.node_a, e.node_b)}
+    for face in ("node_front", "node_rear"):
+        node = getattr(model.driver, face)
+        if node not in loaded:
+            raise ValidationError(
+                f"driver.{face} {node!r} has no element, so nothing says what this side of the cone sees. "
+                "Check the spelling of the node, or add an element, for example a radiator."
+            )
 
     graph: dict[str, set[str]] = defaultdict(set)
     shunt_nodes: set[str] = set()
@@ -64,3 +74,16 @@ def validate_topology(model: NormalizedModel) -> None:
             raise ValidationError(
                 "Acoustic connected component lacks a valid shunt path to reference"
             )
+
+
+def dead_end_duct_warnings(model: NormalizedModel) -> list[str]:
+    """A duct is a lumped mass: with nothing at one end no air flows in it, which is seldom meant."""
+    uses = Counter([model.driver.node_front, model.driver.node_rear])
+    uses.update(e.node for e in model.volumes + model.radiators + model.round_horns)
+    uses.update(node for e in model.ducts + model.waveguides for node in (e.node_a, e.node_b))
+    return [
+        f"{duct.id}: nothing else is at node {node!r}, so no air flows in this duct. Check the spelling of the node."
+        for duct in model.ducts
+        for node in (duct.node_a, duct.node_b)
+        if uses[node] == 1
+    ]
