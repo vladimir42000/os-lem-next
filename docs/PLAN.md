@@ -6,20 +6,13 @@ here and recorded in `STATUS.md`.
 Each task is one session, one branch and one pull request. If a task turns out bigger, deliver a working part and split the rest here. The brackets name the
 suggested model. Reviews: Opus, high effort.
 
-Tasks merged since the last review: 4 (7a, 10, 13 first part, silent errors). Last review: 2026-12-30, of PR 17 to 21. It proposes the version tag `v0.1.0` on
+Tasks merged since the last review: 5 (7a, 10, 13 first part, silent errors, V1): **a review is due**. Last review: 2026-12-30, of PR 17 to 21. It proposes the version tag `v0.1.0` on
 its own merge commit; the next review starts from that tag.
 
-Order: V1, V2, then V3 whenever exports arrive. Then 2, 3, 4, 7b, 8, 9, 15, 16 (no waiting for measurements), U before any production optimiser. 5, 12 and 13
+Order: V2, then V3 whenever exports arrive. Then 2, 3, 4, 7b, 8, 9, 15, 16 (no waiting for measurements), U before any production optimiser. 5, 12 and 13
 when unblocked.
 
-**V1. Label the evidence.** [Sonnet, medium effort] No physics change. Mark the POC3 limits in `test_reference_programs.py` as historical compatibility evidence
-(stored segments, same numbers). Add a convergence report and test apart from it: POC3 impedance 200-1000 Hz, largest difference from AKABAK 0.0645 ohm as
-stored, 0.1013 with 32 times the segments (closed form the same), so the 0.071 limit holds only as stored. Put the goal into `CLAUDE.md`: "The objective of
-OS-LEM is physical predictive accuracy, numerical reliability and generalisation across unseen designs. Agreement with external simulation programs is valuable
-compatibility evidence. No physical or numerical formulation shall be selected solely because it reduces discrepancies against a particular reference case."
-Write the validation matrix (network against kind) and change "Trusted: POC2, POC3" below to compatibility only.
-
-**V2. Blind cases B1-B6.** [Opus, high effort] *After V1.* New drivers and sizes: closed box, bass reflex, offset line, front horn with both chambers,
+**V2. Blind cases B1-B6.** [Opus, high effort] New drivers and sizes: closed box, bass reflex, offset line, front horn with both chambers,
 two-segment back-loaded horn, band-pass. Commit inputs, predictions, solver commit, air, frequency ranges and limits before Vladimir runs Hornresp. Also ask for
 AKABAK A1-A3 (existing closed box, reflex, exponential horn).
 
@@ -104,7 +97,7 @@ install steps on a clean Ubuntu, set the version number.
 
 ## Facts worth keeping
 **Reference data**
-- Trusted: POC2, POC3 (original AKABAK and Hornresp exports).
+- POC2, POC3 (original AKABAK and Hornresp exports): compatibility evidence only, never proof of accuracy.
 - Not usable: old os-lem "AKABAK" flare cases are surrogates. AKABAK Case A resonates near 34 Hz, but its driver in 5 L closed should be near 150 Hz, so it
   describes another system.
 - Hornresp SPL is not an on-axis pressure: compare `hornresp_spl_db` in `tests/test_hornresp.py` with it, our own SPL below 200 Hz only. Its combined phase

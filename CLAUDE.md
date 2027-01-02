@@ -3,6 +3,11 @@
 Goal: open-source loudspeaker and horn simulation in Python, from LEM networks
 to 3D, 20 Hz to 30 kHz, including non-standard shapes.
 
+The objective of OS-LEM is physical predictive accuracy, numerical reliability and generalisation
+across unseen designs. Agreement with external simulation programs is valuable compatibility
+evidence. No physical or numerical formulation shall be selected solely because it reduces
+discrepancies against a particular reference case.
+
 This repository is the project's memory. Whatever is not written here is lost.
 
 ## Every session

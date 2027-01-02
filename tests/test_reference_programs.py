@@ -1,5 +1,11 @@
 """Compare with original AKABAK and Hornresp exports.
 
+Compatibility evidence only, kept as it was: a pass says nothing about physical accuracy. The POC3
+limits are historical and belong to the segments stored in its ``model.yaml``: with finer lines,
+and in the exact solution, the largest POC3 impedance error from 200 to 1000 Hz is 0.1013 ohm
+against AKABAK, above the 0.071 allowed here (``test_convergence.py``). Do not refine that model to
+"improve" it, and do not choose a formulation to meet these numbers.
+
 Limits are the mean and the largest absolute error per frequency band, and the relative
 error of the frequency of each impedance peak. SPL is steep beside a null, which is where
 POC2 has its largest errors. Loosening one is a project
@@ -30,6 +36,7 @@ CASES = [
     ("poc2", "poc2.txt", 5, 1, "z_ohm", 10, 200, 0.06, 0.65),
     ("poc2", "poc2.txt", 5, 1, "z_ohm", 200, 20000, 0.003, 0.031),
     ("poc2", "poc2.txt", 6, 1, "peak_mm", 10, 1000, 0.005, 0.028),
+    # POC3: historical compatibility limits, valid only with the stored segments.
     ("poc3", "POC3SP.FRD", 1, 1, "spl_db", 20, 200, 0.16, 0.23),
     ("poc3", "POC3SP.FRD", 1, 1, "spl_db", 200, 1000, 0.13, 0.34),
     ("poc3", "POC3IMP.ZMA", 1, 1, "z_ohm", 20, 200, 0.045, 0.54),
