@@ -62,7 +62,7 @@
   the model; on any error the folder stays as it was. `result.pressure_rms_pa(id)`: complex.
 - `load_model` refuses a key given twice in a YAML file, with both lines. Plain `yaml.safe_load` still keeps the last.
 - A driver face with no element is an error; a duct with nothing at one end warns (a misspelled port node moved
-  `vented_box.yaml` from 34.3 to 6.7 ohm at 20 Hz without a word). A baffled horn's solution refuses points behind the baffle. Not caught: a misspelled node of a line (reads as a closed end), radiator or volume.
+  `vented_box.yaml` from 34.3 to 6.7 ohm at 20 Hz without a word). A baffled horn's solution refuses points behind the baffle. A misspelled node of a line, radiator or volume still passes, unless it leaves a duct or driver face alone.
 - One phase for every pressure: radiators and round horns hold the whole time of flight, so exported curves add up to
   `spl_sum` within 1e-9, and a silent source changes nothing. Baffled piston against the exact formula, 50 Hz to 6 kHz,
   radiator (100 m) and round horn (1 m): 0.02 degrees, 0.003 dB. `write_bundle(..., phase_reference_distance_m=1)` takes
