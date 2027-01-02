@@ -398,7 +398,7 @@ def build_coupled_system(
     b[row_e] = driver.source_voltage_rms
 
     # Mechanical equation:
-    #   Bl * i + Zm * u - Sd * p_front + Sd * p_rear = 0
+    #   Bl * i - Zm * u - Sd * p_front + Sd * p_rear = 0
     row_m = n + 1
     A[row_m, system.driver_front_index] = -driver.Sd
     A[row_m, system.driver_rear_index] = +driver.Sd

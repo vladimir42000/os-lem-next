@@ -25,10 +25,11 @@ In a new terminal, run `. .venv/bin/activate` in the folder again.
 out and a horn, with comments. The shortest program, run in this folder:
 
 ```python
-import numpy as np, yaml
+import numpy as np
 from os_lem import run_simulation
+from os_lem.parser import load_model
 
-model = yaml.safe_load(open("examples/vented_box.yaml"))
+model = load_model("examples/vented_box.yaml")  # refuses a key given twice
 result = run_simulation(model, np.geomspace(20, 20000, 300))
 print(result.zin_mag_ohm, result.cone_excursion_peak_mm)
 ```

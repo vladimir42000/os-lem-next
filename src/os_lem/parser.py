@@ -26,7 +26,7 @@ from .model import (
     VolumeElement,
     Waveguide1DElement,
 )
-from .topology import validate_topology
+from .topology import dead_end_duct_warnings, validate_topology
 from .units import read_value
 
 _TOP_LEVEL_ALLOWED = {"driver", "elements", "observations", "output", "meta", "air"}
@@ -494,6 +494,7 @@ def normalize_model(data: dict[str, Any]) -> tuple[NormalizedModel, list[str]]:
     _validate_observation_references(model)
     warnings.extend(_collect_observation_warnings(model))
     validate_topology(model)
+    warnings.extend(dead_end_duct_warnings(model))
 
     return model, warnings
 

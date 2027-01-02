@@ -61,6 +61,8 @@
   `write_bundle(result, folder)`: SPL as FRD, input impedance as ZMA, the rest as CSV (RMS), and `summary.json` with
   the model; on any error the folder stays as it was. `result.pressure_rms_pa(id)`: complex.
 - `load_model` refuses a key given twice in a YAML file, with both lines. Plain `yaml.safe_load` still keeps the last.
+- A driver face with no element is an error; a duct with nothing at one end warns (a misspelled port node moved
+  `vented_box.yaml` from 34.3 to 6.7 ohm at 20 Hz without a word). A baffled horn's solution refuses points behind the baffle. A misspelled node of a line, radiator or volume still passes, unless it leaves a duct or driver face alone.
 - One phase for every pressure: radiators and round horns hold the whole time of flight, so exported curves add up to
   `spl_sum` within 1e-9, and a silent source changes nothing. Baffled piston against the exact formula, 50 Hz to 6 kHz,
   radiator (100 m) and round horn (1 m): 0.02 degrees, 0.003 dB. `write_bundle(..., phase_reference_distance_m=1)` takes
@@ -96,15 +98,12 @@
 - Against the designer's own ABEC result for the ST260 (at-horns.eu, picture; our outline from his
   STEP file): far-field directivity within 0.5 dB RMS on each contour from -3 to -24 dB, 0 to 100
   degrees, 420 Hz to 18 kHz; worst 1.6 dB at 18 kHz. By hand, no test: his geometry is not ours to copy.
-- 3D engines compared, `python tools/compare_3d_engines.py` (15 minutes): bempp-cl, BEAT Engine and NGSolve's BEM against the
-  exact cap on a sphere, also at a resonance inside it, and our round solver on a disc and a 300 mm horn. Flat elements, 6 per
-  wavelength: 1 to 4 %, 0.5 dB at worst, to 16 kHz. Curved ones (NGSolve): 0.3 %, to 8 kHz. No GPU run yet. Task 7b in `PLAN.md`.
-
+- 3D engines compared (`python tools/compare_3d_engines.py`, no GPU run yet): figures under task 7b in `PLAN.md`.
 - `python examples/tutorial.py` (tested): box resonance 68.4 Hz (Small 68.5), vented 35.9 (Helmholtz 36.0), 33.9 (34.1).
-- README's install, stock Ubuntu 24.04 x86-64, branch copied in: studio page, 684 tests pass; needs `libopenblas0`, `libquadmath0`.
+  README's install works on stock Ubuntu 24.04 x86-64 (684 tests then); needs `libopenblas0`, `libquadmath0`.
 ## Known limits
-- Fs, Q and Mms are taken as measured in free air without a baffle. Measured in a large baffle, the air is
-  twice that, and Qms holds radiation loss too (peak 22 % low in a made-up case): give `Mmd` and `Rms` then. A bare number is SI: `Mmd: 15` is 15 kg, unwarned in `em_explicit`.
+- Fs, Q and Mms are taken as measured in free air without a baffle. Measured in a large baffle, the air is twice that, and Qms holds
+  radiation loss too (peak 22 % low in a made-up case): give `Mmd` and `Rms` then. A bare number is SI: `Mmd: 15` is 15 kg, unwarned in `em_explicit`.
 - `radiation_space` scales the pressure only, not the load. Radiators have no mutual impedance (port near a cone).
 - SPL is on each radiator's own axis. An `unflanged_piston` in 2pi (`conical_line`, `vented_box`) counts as a point source.
 - `duct` is a lumped mass without end corrections: the port of `vented_box.yaml` is 0.7 dB low at 200 Hz, 22 at 950
@@ -137,6 +136,7 @@
   higher, and resistance reaches rho*c/S at 3.0 instead of 3.9 kHz. A hand calculation with curved wavefronts gives
   25.1 mm of acoustic mass length, we get 24.8, his plot 21.5. His definition is not stated; open.
 ## Decisions
+- 2027-01-02 Vladimir: the goal is predicting unseen designs; AKABAK and Hornresp show compatibility only. Rules: `PLAN.md`.
 - 2026-12-30 Vladimir: validation cases before the next feature. The default air, the older tests and their limits stay.
 - 2026-12-30 The optimiser keeps the search of os-lem-opt `feat/studio-bounded-geometry` (differential evolution, then Powell),
   no threads. Its score, box SPL and excursion, was not moved. Equal weights until Vladimir says what "good" means.
